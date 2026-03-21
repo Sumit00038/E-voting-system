@@ -1,0 +1,14 @@
+# Prevent directory listing
+Options -Indexes
+
+# Deny access to uploads of PHP files
+<FilesMatch "\.php$">
+  <If "%{REQUEST_URI} =~ /uploads/">
+    Require all denied
+  </If>
+</FilesMatch>
+
+# Protect sensitive files
+<FilesMatch "^(connect\.php)$">
+  Require all denied
+</FilesMatch>
