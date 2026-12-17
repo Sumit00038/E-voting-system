@@ -333,14 +333,6 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 1) {
   <!-- ── VOTE VIEW ── -->
   <div class="view active" id="voteView">
 
-    <div id="alreadyVoted" style="display:none">
-      <div class="fp-card registered">
-        <span class="fp-icon">✅</span>
-        <h3>You have already voted!</h3>
-        <p>Your vote has been recorded securely. Results will be displayed once the election closes.</p>
-      </div>
-    </div>
-
     <div id="voteSection">
       <div id="noElection" style="display:none">
         <div class="fp-card">
@@ -352,6 +344,15 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 1) {
 
       <div id="electionList">
         <div class="election-tabs" id="electionTabs"></div>
+
+        <div id="alreadyVoted" style="display:none">
+          <div class="fp-card registered">
+            <span class="fp-icon">✅</span>
+            <h3>You have already voted in this election!</h3>
+            <p>Your vote has been recorded securely. Results will be displayed once the election closes.</p>
+          </div>
+        </div>
+
         <div class="section-head">
           <h2>Select Your Candidate</h2>
           <span id="electionTitle" style="font-size:14px;color:var(--muted)"></span>
@@ -443,10 +444,7 @@ async function loadData() {
     updateProfile();
     updateFPCard();
 
-    if (userData.has_voted == 1) {
-      document.getElementById('alreadyVoted').style.display = 'block';
-      document.getElementById('voteSection').style.display  = 'none';
-    } else if (elections.length === 0) {
+    if (elections.length === 0) {
       document.getElementById('noElection').style.display  = 'block';
       document.getElementById('electionList').style.display= 'none';
     } else {
@@ -468,7 +466,8 @@ function updateSidebar() {
 }
 
 function updateStats() {
-  document.getElementById('statVoted').textContent    = userData.has_voted == 1 ? '✅ Voted'   : '⏳ Pending';
+  const votedCount = elections.filter(e => e.has_voted == 1).length;
+  document.getElementById('statVoted').textContent    = votedCount > 0 ? '✅ ' + votedCount + ' / ' + elections.length : '⏳ Pending';
   document.getElementById('statFP').textContent       = userData.has_fingerprint ? '✅ Ready'   : '❌ Not Set';
   document.getElementById('statElections').textContent = elections.length;
 }
@@ -479,7 +478,8 @@ function updateProfile() {
   document.getElementById('infoName').textContent     = u.name;
   document.getElementById('infoMobile').textContent   = u.mobile;
   document.getElementById('infoAddress').textContent  = u.address || '—';
-  document.getElementById('infoVoted').textContent    = u.has_voted == 1 ? '✅ Yes' : '❌ Not yet';
+  const votedCount = elections.filter(e => e.has_voted == 1).length;
+  document.getElementById('infoVoted').textContent    = votedCount > 0 ? '✅ Yes (' + votedCount + ' of ' + elections.length + ')' : '❌ Not yet';
   document.getElementById('infoFP').textContent       = u.has_fingerprint ? '✅ Registered' : '❌ Not registered';
 
   const statusMap = {0: 'Pending Approval', 1: 'Approved', 2: 'Rejected'};
@@ -528,13 +528,24 @@ async function loadCandidates(electionId) {
   currentElection = elections.find(e => e.id == electionId);
   document.getElementById('electionTitle').textContent = currentElection?.title || '';
 
-  const res  = await fetch(`../api/get_candidates.php?election_id=${electionId}`);
-  candidates = await res.json();
-
   selectedCandidate = null;
   document.getElementById('voteAction').style.display = 'none';
 
   const grid = document.getElementById('candidatesGrid');
+  const voted = currentElection && currentElection.has_voted == 1;
+
+  document.getElementById('alreadyVoted').style.display = voted ? 'block' : 'none';
+  document.querySelector('#voteSection .section-head').style.display = voted ? 'none' : 'flex';
+  grid.style.display = voted ? 'none' : 'grid';
+  if (voted) {
+    grid.innerHTML = '';
+    return;
+  }
+
+  const res  = await fetch(`../api/get_candidates.php?election_id=${electionId}`);
+  const data = await res.json();
+  candidates = Array.isArray(data) ? data : [];
+
   if (!candidates.length) {
     grid.innerHTML = '<p style="color:var(--muted);font-size:14px">No candidates registered for this election yet.</p>';
     return;
@@ -556,7 +567,7 @@ async function loadCandidates(electionId) {
 }
 
 function selectCandidate(id, name) {
-  if (userData.has_voted == 1) return;
+  if (currentElection && currentElection.has_voted == 1) return;
   if (!userData.has_fingerprint) {
     alert('⚠️ Please register your fingerprint first before voting!');
     showView('fingerprintView');
@@ -700,7 +711,7 @@ async function authenticateAndVote() {
 
     if (vData.success) {
       showModalResult('🎉', 'Vote Cast!', vData.message, true);
-      userData.has_voted = 1;
+      if (currentElection) currentElection.has_voted = 1;
       updateStats();
       setTimeout(() => { closeModal(); loadData(); }, 2500);
     } else {

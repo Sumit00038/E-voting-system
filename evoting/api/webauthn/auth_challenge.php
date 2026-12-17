@@ -37,7 +37,7 @@ mysqli_stmt_execute($ins);
 $options = [
     'challenge'        => $challenge,
     'timeout'          => 60000,
-    'rpId'             => $_SERVER['HTTP_HOST'] ?? 'localhost',
+    'rpId'             => preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? 'localhost'),
     'userVerification' => 'required',
     'allowCredentials' => [
         [

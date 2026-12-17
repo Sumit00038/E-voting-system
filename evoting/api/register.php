@@ -68,8 +68,8 @@ if (!empty($_FILES['photo']['name'])) {
 $hashed = password_hash($password, PASSWORD_DEFAULT);
 
 $stmt = mysqli_prepare($connect,
-    "INSERT INTO users (name, mobile, password, address, photo, role, status, has_voted)
-     VALUES (?, ?, ?, ?, ?, ?, 0, 0)"
+    "INSERT INTO users (name, mobile, password, address, photo, role, status)
+     VALUES (?, ?, ?, ?, ?, ?, 0)"
 );
 mysqli_stmt_bind_param($stmt, 'sssssi', $name, $mobile, $hashed, $address, $photo, $role);
 

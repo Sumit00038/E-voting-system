@@ -15,7 +15,6 @@ CREATE TABLE IF NOT EXISTS `users` (
   `photo`           VARCHAR(255)  DEFAULT 'default.png',
   `role`            TINYINT(1)    NOT NULL COMMENT '1=Voter, 2=Group/Admin',
   `status`          TINYINT(1)    DEFAULT 0 COMMENT '0=Pending, 1=Approved, 2=Rejected',
-  `has_voted`       TINYINT(1)    DEFAULT 0,
   `webauthn_id`     VARCHAR(255)  DEFAULT NULL COMMENT 'WebAuthn credential ID (base64)',
   `webauthn_pubkey` TEXT          DEFAULT NULL COMMENT 'COSE public key',
   `webauthn_count`  INT           DEFAULT 0    COMMENT 'Sign counter for replay protection',

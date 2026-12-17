@@ -32,7 +32,7 @@ $options = [
     'challenge' => $challenge,
     'rp'        => [
         'name' => 'E-Voting System',
-        'id'   => $_SERVER['HTTP_HOST'] ?? 'localhost',
+        'id'   => preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? 'localhost'),
     ],
     'user' => [
         'id'          => base64_encode((string)$userId),
