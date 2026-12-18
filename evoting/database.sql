@@ -1,5 +1,6 @@
 -- ============================================
 --  E-VOTING SYSTEM  |  Full Database Schema
+--  Fresh install. For existing databases use database/migrations/2026_phase2.sql
 -- ============================================
 
 CREATE DATABASE IF NOT EXISTS `voting` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -10,15 +11,30 @@ CREATE TABLE IF NOT EXISTS `users` (
   `id`              INT AUTO_INCREMENT PRIMARY KEY,
   `name`            VARCHAR(100)  NOT NULL,
   `mobile`          VARCHAR(15)   NOT NULL UNIQUE,
+  `email`           VARCHAR(190)  NOT NULL,
   `password`        VARCHAR(255)  NOT NULL,
   `address`         TEXT,
   `photo`           VARCHAR(255)  DEFAULT 'default.png',
   `role`            TINYINT(1)    NOT NULL COMMENT '1=Voter, 2=Group/Admin',
   `status`          TINYINT(1)    DEFAULT 0 COMMENT '0=Pending, 1=Approved, 2=Rejected',
-  `webauthn_id`     VARCHAR(255)  DEFAULT NULL COMMENT 'WebAuthn credential ID (base64)',
-  `webauthn_pubkey` TEXT          DEFAULT NULL COMMENT 'COSE public key',
-  `webauthn_count`  INT           DEFAULT 0    COMMENT 'Sign counter for replay protection',
-  `created_at`      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
+  `auth_version`    INT UNSIGNED  NOT NULL DEFAULT 0 COMMENT 'Bumped to sign out all sessions',
+  `created_at`      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_users_email` (`email`)
+) ENGINE=InnoDB;
+
+-- ─── WEBAUTHN CREDENTIALS (one row per registered fingerprint/passkey) ──
+CREATE TABLE IF NOT EXISTS `webauthn_credentials` (
+  `id`            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id`       INT          NOT NULL,
+  `credential_id` VARCHAR(512) NOT NULL,
+  `data`          JSON         NOT NULL COMMENT 'Credential record serialized by web-auth/webauthn-lib',
+  `label`         VARCHAR(100) DEFAULT 'Fingerprint',
+  `created_at`    TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+  `last_used_at`  DATETIME     DEFAULT NULL,
+  `revoked_at`    DATETIME     DEFAULT NULL,
+  UNIQUE KEY `uq_credential_id` (`credential_id`),
+  KEY `idx_wc_user_active` (`user_id`, `revoked_at`),
+  CONSTRAINT `fk_wc_user` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ─── GROUPS (Election Groups / Parties) ──────
@@ -57,6 +73,8 @@ CREATE TABLE IF NOT EXISTS `candidates` (
 ) ENGINE=InnoDB;
 
 -- ─── VOTES ────────────────────────────────────
+-- NOTE: This table links voter and candidate in one row. Ballot secrecy requires
+-- the Phase 5 architecture change; do not claim ballots are secret yet.
 CREATE TABLE IF NOT EXISTS `votes` (
   `id`           INT AUTO_INCREMENT PRIMARY KEY,
   `voter_id`     INT      NOT NULL,
@@ -69,15 +87,35 @@ CREATE TABLE IF NOT EXISTS `votes` (
   FOREIGN KEY (`election_id`)  REFERENCES `elections`(`id`)  ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- ─── WEBAUTHN CHALLENGES (temp store) ─────────
-CREATE TABLE IF NOT EXISTS `webauthn_challenges` (
-  `id`         INT AUTO_INCREMENT PRIMARY KEY,
-  `user_id`    INT          NOT NULL,
-  `challenge`  VARCHAR(512) NOT NULL,
-  `type`       ENUM('register','authenticate') NOT NULL,
-  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY `unique_user_challenge` (`user_id`, `type`),
-  FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+-- ─── LOGIN ATTEMPTS (brute-force protection) ──
+CREATE TABLE IF NOT EXISTS `login_attempts` (
+  `id`           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `identifier`   VARCHAR(64)  NOT NULL COMMENT 'Mobile number used',
+  `ip_address`   VARCHAR(45)  NOT NULL,
+  `attempted_at` DATETIME     NOT NULL,
+  KEY `idx_login_identifier_time` (`identifier`, `attempted_at`),
+  KEY `idx_login_ip_time` (`ip_address`, `attempted_at`)
+) ENGINE=InnoDB;
+
+-- ─── RATE LIMITS (fixed window counters) ──────
+CREATE TABLE IF NOT EXISTS `rate_limits` (
+  `bucket`       VARCHAR(100) NOT NULL PRIMARY KEY,
+  `attempts`     INT UNSIGNED NOT NULL DEFAULT 0,
+  `window_start` DATETIME     NOT NULL
+) ENGINE=InnoDB;
+
+-- ─── PASSWORD RESETS (only a hash of the token is stored) ──
+CREATE TABLE IF NOT EXISTS `password_resets` (
+  `id`           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id`      INT          NOT NULL,
+  `token_hash`   CHAR(64)     NOT NULL,
+  `expires_at`   DATETIME     NOT NULL,
+  `used_at`      DATETIME     DEFAULT NULL,
+  `requested_ip` VARCHAR(45)  DEFAULT NULL,
+  `created_at`   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_reset_token_hash` (`token_hash`),
+  KEY `idx_reset_user` (`user_id`),
+  CONSTRAINT `fk_reset_user` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ─── SEED: Sample Election ─────────────────────

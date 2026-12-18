@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/src/bootstrap.php'; ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -228,14 +229,15 @@
 <body>
 
 <?php
-if (session_status() === PHP_SESSION_NONE) session_start();
+require_once __DIR__ . '/src/bootstrap.php';
 if (isset($_SESSION['user_id'])) {
-    $role = $_SESSION['user_role'];
-    header('Location: ' . ($role == 2 ? 'group/dashboard.php' : 'voter/dashboard.php'));
-    exit();
+    $activeUser = current_user();
+    if ($activeUser) {
+        redirect_to((int) $activeUser['role'] === 2 ? 'group/dashboard.php' : 'voter/dashboard.php');
+    }
 }
-$error = $_SESSION['error'] ?? '';
-unset($_SESSION['error']);
+$error = flash_get('error');
+$success = flash_get('success');
 ?>
 
 <div class="page-wrap">
@@ -262,10 +264,14 @@ unset($_SESSION['error']);
       </div>
 
       <?php if ($error): ?>
-        <div class="alert">⚠️ <?= htmlspecialchars($error) ?></div>
+        <div class="alert">⚠️ <?= e($error) ?></div>
+      <?php endif; ?>
+      <?php if ($success): ?>
+        <div class="alert" style="background:#ecfdf5;border-color:#a7f3d0;color:#059669">✅ <?= e($success) ?></div>
       <?php endif; ?>
 
       <form action="api/login.php" method="POST">
+        <?= csrf_field() ?>
         <input type="hidden" name="role" id="roleInput" value="1">
 
         <div class="role-tabs">
@@ -282,12 +288,15 @@ unset($_SESSION['error']);
           <label>Password</label>
           <input type="password" name="password" placeholder="Enter your password" required>
         </div>
+        <div style="text-align:right;margin:-10px 0 18px">
+          <a href="forgot_password.php" style="font-size:13px;color:var(--blue);text-decoration:none;font-weight:600">Forgot password?</a>
+        </div>
 
         <button type="submit" class="btn-login">Sign In →</button>
       </form>
 
       <div class="card-foot">
-        Don't have an account? <a href="register.html">Register here</a>
+        Don't have an account? <a href="register.php">Register here</a>
       </div>
     </div>
   </div>

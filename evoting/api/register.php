@@ -1,86 +1,97 @@
 <?php
-include("connect.php");
+/**
+ * Registration: POST only, CSRF protected. Always creates a Voter (role = 1).
+ * Group admin accounts must be created by the system administrator.
+ */
+declare(strict_types=1);
+require_once __DIR__ . '/../src/bootstrap.php';
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirect('../register.html');
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    redirect_to('../register.php');
 }
 
-$name      = sanitize($connect, $_POST['name']      ?? '');
-$mobile    = sanitize($connect, $_POST['mobile']    ?? '');
-$password  = $_POST['password']  ?? '';
-$cpassword = $_POST['cpassword'] ?? '';
-$address   = sanitize($connect, $_POST['address']   ?? '');
-$role      = intval($_POST['role'] ?? 1);
+$keepOld = static function (): void {
+    $_SESSION['old_register'] = [
+        'name' => (string) ($_POST['name'] ?? ''),
+        'mobile' => (string) ($_POST['mobile'] ?? ''),
+        'email' => (string) ($_POST['email'] ?? ''),
+        'address' => (string) ($_POST['address'] ?? ''),
+    ];
+};
 
-// ─── Validation ───────────────────────────────
-if (empty($name) || empty($mobile) || empty($password)) {
-    echo script_alert("All fields are required.", '../register.html');
-    exit();
+$fail = static function (string $message) use ($keepOld): never {
+    $keepOld();
+    flash_set('error', $message);
+    redirect_to('../register.php');
+};
+
+csrf_verify(false);
+
+// Do not trust the role field. Every self-registration is a Voter.
+$name = trim((string) ($_POST['name'] ?? ''));
+$mobile = trim((string) ($_POST['mobile'] ?? ''));
+$email = strtolower(trim((string) ($_POST['email'] ?? '')));
+$password = (string) ($_POST['password'] ?? '');
+$cpassword = (string) ($_POST['cpassword'] ?? '');
+$address = trim((string) ($_POST['address'] ?? ''));
+
+if ($name === '' || $mobile === '' || $email === '' || $password === '') {
+    $fail('All required fields must be filled.');
 }
-
+if (mb_strlen($name) < 2 || mb_strlen($name) > 100) {
+    $fail('Name must be between 2 and 100 characters.');
+}
 if (!preg_match('/^[0-9]{10}$/', $mobile)) {
-    echo script_alert("Enter a valid 10-digit mobile number.", '../register.html');
-    exit();
+    $fail('Enter a valid 10-digit mobile number.');
 }
-
-if (strlen($password) < 6) {
-    echo script_alert("Password must be at least 6 characters.", '../register.html');
-    exit();
+if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
+    $fail('Enter a valid email address.');
 }
-
+if (strlen($password) < 8) {
+    $fail('Password must be at least 8 characters.');
+}
+if (strlen($password) > 72) {
+    $fail('Password must be 72 characters or fewer.');
+}
 if ($password !== $cpassword) {
-    echo script_alert("Password and confirm password do not match.", '../register.html');
-    exit();
+    $fail('Password and confirm password do not match.');
+}
+if (mb_strlen($address) > 255) {
+    $fail('Address is too long.');
+}
+if (!rate_limit_allow('register:' . client_ip(), 10, 3600)) {
+    $fail('Too many registrations from this network. Please try again later.');
 }
 
-// ─── Check duplicate mobile ───────────────────
-$chk = mysqli_prepare($connect, "SELECT id FROM users WHERE mobile = ? LIMIT 1");
-mysqli_stmt_bind_param($chk, 's', $mobile);
-mysqli_stmt_execute($chk);
-mysqli_stmt_store_result($chk);
-if (mysqli_stmt_num_rows($chk) > 0) {
-    echo script_alert("This mobile number is already registered.", '../register.html');
-    exit();
+// Duplicate checks
+$chk = db_query('SELECT id FROM users WHERE mobile = ? OR email = ? LIMIT 1', 'ss', [$mobile, $email]);
+if ($chk->get_result()->fetch_assoc()) {
+    $fail('This mobile number or email is already registered.');
 }
 
-// ─── Handle photo upload ──────────────────────
-$photo = 'default.png';
-if (!empty($_FILES['photo']['name'])) {
-    $allowed_ext  = ['jpg', 'jpeg', 'png', 'gif'];
-    $file_name    = $_FILES['photo']['name'];
-    $tmp_name     = $_FILES['photo']['tmp_name'];
-    $file_ext     = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
-
-    if (!in_array($file_ext, $allowed_ext)) {
-        echo script_alert("Only JPG, JPEG, PNG, GIF images are allowed.", '../register.html');
-        exit();
-    }
-
-    $new_name = time() . '_' . preg_replace('/[^a-zA-Z0-9.]/', '_', $file_name);
-    $dest     = '../uploads/' . $new_name;
-
-    if (move_uploaded_file($tmp_name, $dest)) {
-        $photo = $new_name;
-    }
+try {
+    $photo = upload_image('photo') ?? 'default.png';
+} catch (RuntimeException $e) {
+    $fail($e->getMessage());
 }
 
-// ─── Hash password & insert ───────────────────
 $hashed = password_hash($password, PASSWORD_DEFAULT);
 
-$stmt = mysqli_prepare($connect,
-    "INSERT INTO users (name, mobile, password, address, photo, role, status)
-     VALUES (?, ?, ?, ?, ?, ?, 0)"
-);
-mysqli_stmt_bind_param($stmt, 'sssssi', $name, $mobile, $hashed, $address, $photo, $role);
-
-if (mysqli_stmt_execute($stmt)) {
-    echo script_alert("Registration successful! Please wait for admin approval.", '../index.php');
-} else {
-    echo script_alert("Registration failed. Please try again. " . mysqli_error($connect), '../register.html');
+try {
+    db_query(
+        'INSERT INTO users (name, mobile, email, password, address, photo, role, status)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 0)',
+        'ssssss',
+        [$name, $mobile, $email, $hashed, $address, $photo]
+    );
+} catch (mysqli_sql_exception $e) {
+    if ((int) $e->getCode() === 1062) {
+        $fail('This mobile number or email is already registered.');
+    }
+    app_log('register', 'Insert failed: ' . $e->getMessage());
+    $fail('Registration failed. Please try again.');
 }
 
-// ─── Helper ───────────────────────────────────
-function script_alert($msg, $redirect) {
-    return "<script>alert('$msg'); window.location='$redirect';</script>";
-}
-?>
+unset($_SESSION['old_register']);
+flash_set('success', 'Registration successful! Please wait for admin approval.');
+redirect_to('../index.php');

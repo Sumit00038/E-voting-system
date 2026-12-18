@@ -1,48 +1,73 @@
 <?php
-include("connect.php");
+/**
+ * Login: POST only, CSRF protected, rate limited, regenerates the session ID.
+ */
+declare(strict_types=1);
+require_once __DIR__ . '/../src/bootstrap.php';
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirect('../index.php');
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    redirect_to('../index.php');
+}
+csrf_verify(false);
+
+$mobile = trim((string) ($_POST['mobile'] ?? ''));
+$password = (string) ($_POST['password'] ?? '');
+$role = (int) ($_POST['role'] ?? 1);
+$ip = client_ip();
+
+if ($mobile === '' || $password === '') {
+    flash_set('error', 'All fields are required.');
+    redirect_to('../index.php');
 }
 
-$mobile   = sanitize($connect, $_POST['mobile'] ?? '');
-$password = $_POST['password'] ?? '';
-$role     = intval($_POST['role'] ?? 1);
-
-if (empty($mobile) || empty($password)) {
-    $_SESSION['error'] = "All fields are required.";
-    redirect('../index.php');
+if (login_failure_count($mobile, $ip) >= (int) config('login_max_attempts')) {
+    flash_set('error', 'Too many failed attempts. Please wait a few minutes and try again.');
+    redirect_to('../index.php');
 }
 
-$stmt = mysqli_prepare($connect, "SELECT * FROM users WHERE mobile = ? AND role = ? LIMIT 1");
-mysqli_stmt_bind_param($stmt, 'si', $mobile, $role);
-mysqli_stmt_execute($stmt);
-$result = mysqli_stmt_get_result($stmt);
-$user   = mysqli_fetch_assoc($result);
-
-if (!$user || !password_verify($password, $user['password'])) {
-    $_SESSION['error'] = "Invalid mobile number or password.";
-    redirect('../index.php');
-}
-
-if ($user['status'] == 0) {
-    $_SESSION['error'] = "Your account is pending approval. Please wait.";
-    redirect('../index.php');
-}
-if ($user['status'] == 2) {
-    $_SESSION['error'] = "Your account has been rejected. Contact admin.";
-    redirect('../index.php');
-}
-
-// ─── Set session ──────────────────────────────
-$_SESSION['user_id']   = $user['id'];
-$_SESSION['user_name'] = $user['name'];
-$_SESSION['user_role'] = $user['role'];
-$_SESSION['mobile']    = $user['mobile'];
-
-if ($user['role'] == 2) {
-    redirect('../group/dashboard.php');
+$invalid = false;
+if (!preg_match('/^[0-9]{10}$/', $mobile) || !in_array($role, [1, 2], true)) {
+    $invalid = true;
 } else {
-    redirect('../voter/dashboard.php');
+    $stmt = db_query(
+        'SELECT id, name, mobile, password, role, status, auth_version FROM users WHERE mobile = ? LIMIT 1',
+        's',
+        [$mobile]
+    );
+    $user = $stmt->get_result()->fetch_assoc();
+    if (!$user || !password_verify($password, (string) $user['password']) || (int) $user['role'] !== $role) {
+        $invalid = true;
+    }
 }
-?>
+
+if ($invalid) {
+    record_login_failure($mobile, $ip);
+    flash_set('error', 'Invalid mobile number or password.');
+    redirect_to('../index.php');
+}
+
+if ((int) $user['status'] === 0) {
+    flash_set('error', 'Your account is pending approval. Please wait.');
+    redirect_to('../index.php');
+}
+if ((int) $user['status'] === 2) {
+    flash_set('error', 'Your account has been rejected. Contact the administrator.');
+    redirect_to('../index.php');
+}
+
+// Upgrade the password hash if the default algorithm changed.
+if (password_needs_rehash((string) $user['password'], PASSWORD_DEFAULT)) {
+    db_query(
+        'UPDATE users SET password = ? WHERE id = ?',
+        'si',
+        [password_hash($password, PASSWORD_DEFAULT), (int) $user['id']]
+    );
+}
+
+clear_login_failures($mobile, $ip);
+login_user($user);
+
+if ((int) $user['role'] === 2) {
+    redirect_to('../group/dashboard.php');
+}
+redirect_to('../voter/dashboard.php');

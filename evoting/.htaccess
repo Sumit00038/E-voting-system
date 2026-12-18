@@ -1,14 +1,22 @@
 # Prevent directory listing
 Options -Indexes
 
-# Deny access to uploads of PHP files
-<FilesMatch "\.php$">
-  <If "%{REQUEST_URI} =~ /uploads/">
-    Require all denied
-  </If>
-</FilesMatch>
-
-# Protect sensitive files
-<FilesMatch "^(connect\.php)$">
+# Deny hidden files (.env, .git, .htaccess, ...)
+<FilesMatch "^\.">
   Require all denied
 </FilesMatch>
+
+# Deny non-public file types
+<FilesMatch "\.(env|sql|md|log|lock|ini|sh|bak)$">
+  Require all denied
+</FilesMatch>
+
+# Deny direct access to internal folders
+<If "%{REQUEST_URI} =~ m#/(config|src|storage|vendor|database)/#">
+  Require all denied
+</If>
+
+# Deny access to PHP files inside uploads
+<If "%{REQUEST_URI} =~ m#/uploads/.*\.(php|phtml|phar)$#i">
+  Require all denied
+</If>

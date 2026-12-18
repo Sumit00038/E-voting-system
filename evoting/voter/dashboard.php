@@ -1,8 +1,6 @@
 <?php
-include("../api/connect.php");
-if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 1) {
-    redirect('../index.php');
-}
+require_once __DIR__ . '/../src/bootstrap.php';
+$user = require_login(1, false, '../index.php');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -275,13 +273,13 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 1) {
     <p>Voter Portal</p>
   </div>
   <nav class="sidebar-nav">
-    <div class="nav-item active" onclick="showView('voteView')">
+    <div class="nav-item active" onclick="showView('voteView', this)">
       <span class="icon">🗳️</span> Cast Vote
     </div>
-    <div class="nav-item" onclick="showView('fingerprintView')">
+    <div class="nav-item" onclick="showView('fingerprintView', this)">
       <span class="icon">🔑</span> Fingerprint Setup
     </div>
-    <div class="nav-item" onclick="showView('profileView')">
+    <div class="nav-item" onclick="showView('profileView', this)">
       <span class="icon">👤</span> My Profile
     </div>
   </nav>
@@ -293,11 +291,10 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 1) {
         <div class="sub">Voter</div>
       </div>
     </div>
-    <div style="margin-top:12px;">
-      <a href="../api/logout.php" style="text-decoration:none">
-        <button class="btn btn-outline" style="width:100%;margin-top:4px">↩ Logout</button>
-      </a>
-    </div>
+    <form action="../api/logout.php" method="POST" style="margin-top:12px;">
+      <?= csrf_field() ?>
+      <button type="submit" class="btn btn-outline" style="width:100%;margin-top:4px">↩ Logout</button>
+    </form>
   </div>
 </aside>
 
@@ -381,6 +378,9 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 1) {
       <button class="btn btn-primary" id="fpBtn" onclick="registerFingerprint()" style="padding:12px 28px;font-size:15px">
         🔑 Register Fingerprint
       </button>
+      <button class="btn btn-outline" id="fpRemoveBtn" onclick="removeFingerprint()" style="padding:12px 28px;font-size:15px;margin-top:10px;display:none">
+        🗑 Remove Fingerprint
+      </button>
     </div>
   </div>
 
@@ -423,11 +423,18 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 1) {
 
 <script>
 // ── State ──────────────────────────────────────
+const CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;
 let userData        = null;
 let elections       = [];
 let currentElection = null;
 let candidates      = [];
 let selectedCandidate = null;
+
+function apiFetch(url, options = {}) {
+  const opts = Object.assign({}, options);
+  opts.headers = Object.assign({ 'X-CSRF-Token': CSRF_TOKEN }, options.headers || {});
+  return fetch(url, opts);
+}
 
 // ── Boot ───────────────────────────────────────
 document.addEventListener('DOMContentLoaded', loadData);
@@ -458,11 +465,22 @@ async function loadData() {
   }
 }
 
+function setAvatar(id, photo) {
+  const el = document.getElementById(id);
+  el.textContent = '';
+  if (photo && photo !== 'default.png') {
+    const img = document.createElement('img');
+    img.src = '../uploads/' + encodeURIComponent(photo);
+    img.alt = '';
+    el.appendChild(img);
+  } else {
+    el.textContent = '👤';
+  }
+}
+
 function updateSidebar() {
   document.getElementById('sideName').textContent = userData.name;
-  if (userData.photo && userData.photo !== 'default.png') {
-    document.getElementById('sideAvatar').innerHTML = `<img src="../uploads/${userData.photo}" alt="">`;
-  }
+  setAvatar('sideAvatar', userData.photo);
 }
 
 function updateStats() {
@@ -487,9 +505,7 @@ function updateProfile() {
   document.getElementById('profileBadge').textContent = statusMap[u.status] || '—';
   document.getElementById('profileBadge').className = 'badge' + (u.status == 0 ? ' pending' : '');
 
-  if (u.photo && u.photo !== 'default.png') {
-    document.getElementById('profileAvatar').innerHTML = `<img src="../uploads/${u.photo}" alt="">`;
-  }
+  setAvatar('profileAvatar', u.photo);
 }
 
 function updateFPCard() {
@@ -505,8 +521,10 @@ function updateFPCard() {
     title.textContent = 'Fingerprint Registered!';
     desc.textContent  = 'Your biometric fingerprint is registered. You can now cast your vote securely.';
     btn.textContent   = '🔄 Re-register Fingerprint';
+    document.getElementById('fpRemoveBtn').style.display = 'block';
   } else {
     card.classList.remove('registered');
+    document.getElementById('fpRemoveBtn').style.display = 'none';
   }
 }
 
@@ -514,7 +532,7 @@ function updateFPCard() {
 function renderElectionTabs() {
   const tabs = document.getElementById('electionTabs');
   tabs.innerHTML = elections.map((e, i) =>
-    `<button class="etab ${i===0?'active':''}" onclick="switchElection(${e.id}, this)">${e.title}</button>`
+    `<button class="etab ${i===0?'active':''}" onclick="switchElection(${Number(e.id)}, this)">${escHtml(e.title)}</button>`
   ).join('');
 }
 
@@ -552,11 +570,11 @@ async function loadCandidates(electionId) {
   }
 
   grid.innerHTML = candidates.map(c => `
-    <div class="candidate-card" id="card_${c.id}" onclick="selectCandidate(${c.id}, '${escHtml(c.name)}')">
+    <div class="candidate-card" id="card_${Number(c.id)}" onclick="selectCandidate(${Number(c.id)})">
       <div class="check">✓</div>
       <div class="candidate-photo">
         ${c.photo && c.photo !== 'default.png'
-          ? `<img src="../uploads/${c.photo}" alt="${escHtml(c.name)}">`
+          ? `<img src="../uploads/${escHtml(encodeURIComponent(c.photo))}" alt="${escHtml(c.name)}">`
           : '👤'}
       </div>
       <div class="candidate-name">${escHtml(c.name)}</div>
@@ -566,18 +584,22 @@ async function loadCandidates(electionId) {
   `).join('');
 }
 
-function selectCandidate(id, name) {
+function selectCandidate(id) {
   if (currentElection && currentElection.has_voted == 1) return;
   if (!userData.has_fingerprint) {
     alert('⚠️ Please register your fingerprint first before voting!');
-    showView('fingerprintView');
+    showView('fingerprintView', document.querySelectorAll('.nav-item')[1]);
     return;
   }
 
-  document.querySelectorAll('.candidate-card').forEach(c => c.classList.remove('selected'));
-  document.getElementById('card_' + id).classList.add('selected');
+  const candidate = candidates.find(c => Number(c.id) === Number(id));
+  if (!candidate) return;
+  const name = candidate.name;
 
-  selectedCandidate = { id, name };
+  document.querySelectorAll('.candidate-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('card_' + Number(id)).classList.add('selected');
+
+  selectedCandidate = { id: Number(id), name };
   document.getElementById('selectedName').textContent = name;
   document.getElementById('voteAction').style.display = 'flex';
 }
@@ -590,17 +612,34 @@ async function registerFingerprint() {
   }
 
   try {
+    let password = '';
+    if (userData.has_fingerprint) {
+      password = window.prompt('Enter your account password to replace your fingerprint:');
+      if (!password) return;
+    }
+
     setFPBtn('⏳ Getting challenge…', true);
 
-    // 1. Get challenge from server
-    const res = await fetch('../api/webauthn/register_challenge.php');
+    // 1. Get challenge from server (POST + CSRF)
+    const res = await apiFetch('../api/webauthn/register_challenge.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
     const options = await res.json();
 
-    if (options.error) { alert('❌ ' + options.error); setFPBtn('🔑 Register Fingerprint', false); return; }
+    if (!res.ok || options.error || options.message) {
+      alert('❌ ' + (options.error || options.message || 'Could not start registration.'));
+      setFPBtn('🔑 Register Fingerprint', false);
+      return;
+    }
 
     // 2. Decode base64url fields
     options.challenge = base64urlToBuffer(options.challenge);
     options.user.id   = base64urlToBuffer(options.user.id);
+    if (Array.isArray(options.excludeCredentials)) {
+      options.excludeCredentials = options.excludeCredentials.map(c => ({ ...c, id: base64urlToBuffer(c.id) }));
+    }
 
     setFPBtn('☝️ Touch your fingerprint sensor…', true);
 
@@ -610,13 +649,9 @@ async function registerFingerprint() {
     setFPBtn('⏳ Saving…', true);
 
     // 4. Send to server for verification
-    const payload = {
-      id:                credential.id,
-      clientDataJSON:    bufferToBase64url(credential.response.clientDataJSON),
-      attestationObject: bufferToBase64url(credential.response.attestationObject),
-    };
+    const payload = credentialToJSON(credential);
 
-    const verifyRes  = await fetch('../api/webauthn/register_verify.php', {
+    const verifyRes  = await apiFetch('../api/webauthn/register_verify.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -629,7 +664,7 @@ async function registerFingerprint() {
       updateFPCard();
       updateStats();
     } else {
-      alert('❌ ' + verifyData.message);
+      alert('❌ ' + (verifyData.message || 'Registration failed.'));
     }
   } catch(err) {
     if (err.name === 'NotAllowedError') {
@@ -639,6 +674,31 @@ async function registerFingerprint() {
     }
   } finally {
     setFPBtn('🔑 Register Fingerprint', false);
+    updateFPCard();
+  }
+}
+
+async function removeFingerprint() {
+  const password = window.prompt('Enter your account password to remove your fingerprint:');
+  if (!password) return;
+  try {
+    const res = await apiFetch('../api/webauthn/revoke.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      alert('✅ ' + data.message);
+      userData.has_fingerprint = false;
+      updateFPCard();
+      updateStats();
+      updateProfile();
+    } else {
+      alert('❌ ' + (data.message || 'Could not remove fingerprint.'));
+    }
+  } catch (err) {
+    alert('❌ Error: ' + err.message);
   }
 }
 
@@ -653,14 +713,13 @@ function setFPBtn(text, disabled) {
 function initiateVote() {
   if (!selectedCandidate) return;
   openModal('☝️', 'Verify Your Fingerprint',
-    `You are voting for <strong>${escHtml(selectedCandidate.name)}</strong>.<br><br>
-     Place your finger on the biometric sensor to confirm your vote. This action cannot be undone.`);
+    `You are voting for ${selectedCandidate.name}.\n\nPlace your finger on the biometric sensor to confirm your vote. This action cannot be undone.`);
 }
 
 function openModal(icon, title, desc) {
   document.getElementById('modalIcon').textContent  = icon;
   document.getElementById('modalTitle').textContent = title;
-  document.getElementById('modalDesc').innerHTML    = desc;
+  document.getElementById('modalDesc').textContent  = desc;
   document.getElementById('modalSpinner').style.display  = 'none';
   document.getElementById('modalActions').style.display  = 'flex';
   document.getElementById('modalConfirmBtn').disabled    = false;
@@ -677,9 +736,16 @@ async function authenticateAndVote() {
     document.getElementById('modalDesc').textContent      = 'Getting authentication challenge…';
 
     // 1. Get auth challenge
-    const res = await fetch('../api/webauthn/auth_challenge.php');
+    const res = await apiFetch('../api/webauthn/auth_challenge.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
     const options = await res.json();
-    if (options.error) { showModalResult('❌', 'Error', options.error, false); return; }
+    if (!res.ok || options.error || options.message) {
+      showModalResult('❌', 'Error', options.error || options.message || 'Could not start verification.', false);
+      return;
+    }
 
     options.challenge = base64urlToBuffer(options.challenge);
     options.allowCredentials = options.allowCredentials.map(c => ({
@@ -694,15 +760,9 @@ async function authenticateAndVote() {
     document.getElementById('modalDesc').textContent = 'Verifying & recording your vote…';
 
     // 3. Send to server + cast vote
-    const payload = {
-      candidate_id:    selectedCandidate.id,
-      id:              assertion.id,
-      clientDataJSON:  bufferToBase64url(assertion.response.clientDataJSON),
-      authenticatorData: bufferToBase64url(assertion.response.authenticatorData),
-      signature:       bufferToBase64url(assertion.response.signature),
-    };
+    const payload = Object.assign(credentialToJSON(assertion), { candidate_id: selectedCandidate.id });
 
-    const vRes  = await fetch('../api/webauthn/auth_verify.php', {
+    const vRes  = await apiFetch('../api/webauthn/auth_verify.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -736,7 +796,7 @@ function showModalResult(icon, title, msg, success) {
 }
 
 // ── Navigation ──────────────────────────────────
-function showView(id) {
+function showView(id, el) {
   const titles = {
     voteView: 'Cast Your Vote',
     fingerprintView: 'Fingerprint Setup',
@@ -745,7 +805,7 @@ function showView(id) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  event.currentTarget.classList.add('active');
+  if (el) el.classList.add('active');
   document.getElementById('pageTitle').textContent = titles[id] || '';
 }
 
@@ -756,11 +816,35 @@ function base64urlToBuffer(base64url) {
   return Uint8Array.from(atob(base64), c => c.charCodeAt(0)).buffer;
 }
 function bufferToBase64url(buffer) {
+  if (!buffer) return null;
   return btoa(String.fromCharCode(...new Uint8Array(buffer)))
     .replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
 }
+
+// Convert a browser PublicKeyCredential to the JSON shape expected by web-auth/webauthn-lib.
+function credentialToJSON(cred) {
+  const r = cred.response || {};
+  const response = {};
+  for (const key of ['clientDataJSON', 'attestationObject', 'authenticatorData', 'signature', 'userHandle']) {
+    if (r[key]) response[key] = bufferToBase64url(r[key]);
+  }
+  if (r.attestationObject) {
+    let transports = [];
+    try { transports = r.getTransports ? r.getTransports() : []; } catch (e) { transports = []; }
+    response.transports = transports.length ? transports : ['internal'];
+  }
+  return {
+    id: cred.id,
+    rawId: bufferToBase64url(cred.rawId),
+    type: cred.type,
+    response,
+    clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+  };
+}
+
 function escHtml(str) {
-  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 </script>
 </body>

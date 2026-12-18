@@ -1,52 +1,52 @@
 <?php
 /**
- * WebAuthn — Step 1: Generate authentication challenge (before casting vote)
+ * WebAuthn authentication — Step 1: create request options.
+ * POST only, CSRF protected. Options are stored in the session and are single use.
  */
-include("../../api/connect.php");
-header('Content-Type: application/json');
+declare(strict_types=1);
+require_once __DIR__ . '/../../src/bootstrap.php';
 
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo json_encode(['error' => 'Not authenticated']);
-    exit();
+use Webauthn\PublicKeyCredentialRequestOptions;
+
+$user = require_login(1, true);
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    json_error('Method not allowed.', 405);
+}
+csrf_verify(true);
+
+$userId = (int) $user['id'];
+if (!rate_limit_allow('webauthn_auth:' . $userId, 60, 600)) {
+    json_error('Too many attempts. Please wait a few minutes and try again.', 429);
 }
 
-$userId = $_SESSION['user_id'];
-
-// Check if user has registered a fingerprint
-$stmt = mysqli_prepare($connect, "SELECT webauthn_id FROM users WHERE id = ? LIMIT 1");
-mysqli_stmt_bind_param($stmt, 'i', $userId);
-mysqli_stmt_execute($stmt);
-$user = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-
-if (!$user['webauthn_id']) {
-    echo json_encode(['error' => 'No fingerprint registered. Please register your fingerprint first.']);
-    exit();
+$rows = wc_user_active_rows($userId);
+if (!$rows) {
+    json_error('No fingerprint registered. Please register your fingerprint first.', 400);
 }
 
-$challengeBytes = random_bytes(32);
-$challenge      = rtrim(strtr(base64_encode($challengeBytes), '+/', '-_'), '=');
+$allowCredentials = [];
+foreach ($rows as $row) {
+    try {
+        $record = wc_deserialize((string) $row['data']);
+        $allowCredentials[] = $record->getPublicKeyCredentialDescriptor();
+    } catch (Throwable $e) {
+        app_log('webauthn', 'Could not read stored credential: ' . $e->getMessage());
+    }
+}
+if (!$allowCredentials) {
+    json_error('No fingerprint registered. Please register your fingerprint first.', 400);
+}
 
-// Store challenge
-$ins = mysqli_prepare($connect,
-    "REPLACE INTO webauthn_challenges (user_id, challenge, type) VALUES (?, ?, 'authenticate')"
+$options = PublicKeyCredentialRequestOptions::create(
+    random_bytes(32),
+    webauthn_rp_id(),
+    $allowCredentials,
+    PublicKeyCredentialRequestOptions::USER_VERIFICATION_REQUIREMENT_REQUIRED,
+    60000
 );
-mysqli_stmt_bind_param($ins, 'is', $userId, $challenge);
-mysqli_stmt_execute($ins);
 
-$options = [
-    'challenge'        => $challenge,
-    'timeout'          => 60000,
-    'rpId'             => preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? 'localhost'),
-    'userVerification' => 'required',
-    'allowCredentials' => [
-        [
-            'type'       => 'public-key',
-            'id'         => $user['webauthn_id'],
-            'transports' => ['internal'],
-        ]
-    ],
-];
+$json = webauthn_serializer()->serialize($options, 'json');
+$_SESSION['webauthn_request_options'] = $json;
 
-echo json_encode($options);
-?>
+header('Content-Type: application/json; charset=utf-8');
+echo $json;

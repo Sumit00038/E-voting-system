@@ -1,0 +1,7 @@
+# Uploaded images only. Never run scripts from this folder.
+Options -Indexes
+<FilesMatch "\.(?i:php|phtml|phar|php[0-9])$">
+  Require all denied
+</FilesMatch>
+RemoveHandler .php .phtml .phar
+RemoveType .php .phtml .phar

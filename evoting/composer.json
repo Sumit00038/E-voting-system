@@ -1,0 +1,16 @@
+{
+    "name": "evoting/evoting",
+    "description": "E-Voting System",
+    "type": "project",
+    "require": {
+        "php": ">=8.1",
+        "ext-openssl": "*",
+        "ext-json": "*",
+        "ext-mysqli": "*",
+        "web-auth/webauthn-lib": "^5.0"
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true
+    }
+}

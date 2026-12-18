@@ -1,0 +1,21 @@
+# secrets
+/evoting/.env
+
+# dependencies (run: composer install)
+/evoting/vendor/
+
+# runtime files
+/evoting/storage/logs/*
+!/evoting/storage/logs/.gitkeep
+/evoting/storage/mail/*
+!/evoting/storage/mail/.gitkeep
+
+# user uploads
+/evoting/uploads/*
+!/evoting/uploads/.gitkeep
+!/evoting/uploads/.htaccess
+
+# local tools / temp files
+/composer.phar
+/_ca.pem
+/_certs.ps1

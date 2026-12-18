@@ -1,10 +1,7 @@
 <?php
-include("../api/connect.php");
-if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 2) {
-    redirect('../index.php');
-}
-$adminId   = $_SESSION['user_id'];
-$adminName = $_SESSION['user_name'];
+require_once __DIR__ . '/../src/bootstrap.php';
+$user = require_login(2, false, '../index.php');
+$adminName = $user['name'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -138,13 +135,14 @@ $adminName = $_SESSION['user_name'];
     <div class="sidebar-user">
       <div class="sidebar-avatar">👤</div>
       <div>
-        <div style="color:#fff;font-size:13px;font-weight:600"><?= htmlspecialchars($adminName) ?></div>
+        <div style="color:#fff;font-size:13px;font-weight:600"><?= e($adminName) ?></div>
         <div style="color:rgba(255,255,255,.4);font-size:11px">Group Admin</div>
       </div>
     </div>
-    <a href="../api/logout.php" style="text-decoration:none">
-      <button class="btn btn-outline" style="width:100%;margin-top:12px">↩ Logout</button>
-    </a>
+    <form action="../api/logout.php" method="POST" style="margin-top:12px;">
+      <?= csrf_field() ?>
+      <button type="submit" class="btn btn-outline" style="width:100%">↩ Logout</button>
+    </form>
   </div>
 </aside>
 
@@ -236,7 +234,6 @@ $adminName = $_SESSION['user_name'];
           <label>Manifesto / Bio</label>
           <textarea name="manifesto" rows="3" placeholder="Candidate's key promises or background…"></textarea>
         </div>
-        <input type="hidden" name="group_id" id="groupIdInput" value="">
         <button type="button" class="btn btn-primary" onclick="addCandidate()">➕ Add Candidate</button>
       </form>
     </div>
@@ -265,9 +262,20 @@ $adminName = $_SESSION['user_name'];
 </main>
 
 <script>
+const CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;
 let myGroup    = null;
 let elections  = [];
 let myCandidates = [];
+
+function apiFetch(url, options = {}) {
+  const opts = Object.assign({}, options);
+  opts.headers = Object.assign({ 'X-CSRF-Token': CSRF_TOKEN }, options.headers || {});
+  return fetch(url, opts);
+}
+
+function isClosed(e) {
+  return Number(e.status) === 2 || new Date(String(e.end_time).replace(' ', 'T')) < new Date();
+}
 
 document.addEventListener('DOMContentLoaded', init);
 
@@ -281,11 +289,14 @@ async function loadElections() {
   elections  = await res.json();
   document.getElementById('statElections').textContent = elections.filter(e => e.status == 1).length;
 
+  const upcoming = elections.filter(e => new Date(String(e.start_time).replace(' ', 'T')) > new Date());
   const sel = document.getElementById('electionSelect');
-  sel.innerHTML = elections.map(e => `<option value="${e.id}">${e.title}</option>`).join('');
+  sel.innerHTML = upcoming.length
+    ? upcoming.map(e => `<option value="${Number(e.id)}">${esc(e.title)}</option>`).join('')
+    : '<option value="">No upcoming election</option>';
 
   const resSel = document.getElementById('resultElectionSelect');
-  resSel.innerHTML = elections.map(e => `<option value="${e.id}">${e.title}</option>`).join('');
+  resSel.innerHTML = elections.map(e => `<option value="${Number(e.id)}">${esc(e.title)}</option>`).join('');
   if (elections.length) loadResults(elections[0].id);
 }
 
@@ -295,29 +306,20 @@ async function loadMyGroup() {
   if (myGroup && myGroup.id) {
     document.getElementById('gName').value = myGroup.name;
     document.getElementById('gDesc').value = myGroup.description || '';
-    document.getElementById('groupIdInput').value = myGroup.id;
   }
 }
 
 async function loadMyCandidates() {
-  const res = await fetch('../api/get_candidates.php?election_id=0');
-  // Get all candidates across elections for this group
-  // For simplicity, load per active election
-  if (!elections.length) return;
-
-  let all = [];
-  for (const e of elections) {
-    const r = await fetch(`../api/get_candidates.php?election_id=${e.id}`);
-    const c = await r.json();
-    c.forEach(x => x._election = e.title);
-    all = all.concat(c);
+  try {
+    const res = await fetch('../api/group_actions.php?action=my_candidates');
+    const data = await res.json();
+    myCandidates = Array.isArray(data) ? data : [];
+  } catch (e) {
+    myCandidates = [];
   }
 
-  // Filter by my group if applicable
-  myCandidates = myGroup ? all.filter(c => c.group_name === myGroup.name) : all;
-
   document.getElementById('statCandidates').textContent = myCandidates.length;
-  const totalVotes = myCandidates.reduce((s, c) => s + parseInt(c.vote_count), 0);
+  const totalVotes = myCandidates.reduce((s, c) => s + (c.vote_count || 0), 0);
   document.getElementById('statVotes').textContent = totalVotes;
 
   const tbody = document.getElementById('candidatesTable');
@@ -328,34 +330,53 @@ async function loadMyCandidates() {
   tbody.innerHTML = myCandidates.map(c => `
     <tr>
       <td>${c.photo && c.photo !== 'default.png'
-        ? `<img src="../uploads/${c.photo}" class="candidate-row-photo" alt="">`
+        ? `<img src="../uploads/${esc(encodeURIComponent(c.photo))}" class="candidate-row-photo" alt="">`
         : '<span style="font-size:22px">👤</span>'}</td>
       <td><strong>${esc(c.name)}</strong></td>
-      <td><span class="badge badge-blue">${esc(c._election || '—')}</span></td>
-      <td><strong>${c.vote_count}</strong></td>
+      <td><span class="badge badge-blue">${esc(c.election_title || '—')}</span></td>
+      <td><strong>${c.vote_count === null || c.vote_count === undefined ? '—' : Number(c.vote_count)}</strong></td>
     </tr>
   `).join('');
 }
 
-async function loadResults(electionId) {
-  const res  = await fetch(`../api/group_actions.php?action=results&election_id=${electionId}`);
-  const data = await res.json();
+function resultsMessage(container, text) {
+  container.textContent = '';
+  const p = document.createElement('p');
+  p.style.color = 'var(--muted)';
+  p.style.fontSize = '14px';
+  p.textContent = text;
+  container.appendChild(p);
+}
 
+async function loadResults(electionId) {
   const container = document.getElementById('resultsContainer');
-  if (!data.length) {
-    container.innerHTML = '<p style="color:var(--muted);font-size:14px">No candidates or votes yet.</p>';
+  let res, data;
+  try {
+    res  = await fetch(`../api/group_actions.php?action=results&election_id=${Number(electionId)}`);
+    data = await res.json();
+  } catch (e) {
+    resultsMessage(container, 'Could not load results.');
     return;
   }
 
-  const total = data.reduce((s, c) => s + parseInt(c.vote_count), 0);
+  if (!res.ok || !Array.isArray(data)) {
+    resultsMessage(container, (data && (data.message || data.error)) || 'Results are not available yet.');
+    return;
+  }
+  if (!data.length) {
+    resultsMessage(container, 'No candidates or votes yet.');
+    return;
+  }
+
+  const total = data.reduce((s, c) => s + Number(c.vote_count), 0);
   container.innerHTML = data.map((c, i) => {
-    const pct = total > 0 ? Math.round((c.vote_count / total) * 100) : 0;
+    const pct = total > 0 ? Math.round((Number(c.vote_count) / total) * 100) : 0;
     const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
     return `
       <div class="result-wrap">
         <div class="result-head">
           <span>${medal} ${esc(c.name)} <span style="font-size:12px;color:var(--muted);font-weight:400">${c.group_name ? '· ' + esc(c.group_name) : ''}</span></span>
-          <span style="color:var(--blue);font-weight:700">${c.vote_count} votes (${pct}%)</span>
+          <span style="color:var(--blue);font-weight:700">${Number(c.vote_count)} votes (${pct}%)</span>
         </div>
         <div class="result-bar"><div class="result-fill" style="width:${pct}%"></div></div>
       </div>`;
@@ -363,18 +384,32 @@ async function loadResults(electionId) {
 }
 
 async function loadQuickResults() {
-  if (!elections.length) return;
-  const active = elections.find(e => e.status == 1) || elections[0];
-  const res  = await fetch(`../api/group_actions.php?action=results&election_id=${active.id}`);
-  const data = await res.json();
   const container = document.getElementById('quickResults');
-  const total = data.reduce((s,c) => s + parseInt(c.vote_count), 0);
-  if (!data.length) { container.innerHTML = '<p style="color:var(--muted);font-size:14px">No data yet.</p>'; return; }
+  if (!elections.length) { resultsMessage(container, 'No elections yet.'); return; }
+  const closed = elections.find(e => isClosed(e));
+  if (!closed) {
+    resultsMessage(container, 'Results will be available after an election closes.');
+    return;
+  }
+  let res, data;
+  try {
+    res  = await fetch(`../api/group_actions.php?action=results&election_id=${Number(closed.id)}`);
+    data = await res.json();
+  } catch (e) {
+    resultsMessage(container, 'Could not load results.');
+    return;
+  }
+  if (!res.ok || !Array.isArray(data)) {
+    resultsMessage(container, (data && (data.message || data.error)) || 'Results are not available yet.');
+    return;
+  }
+  const total = data.reduce((s, c) => s + Number(c.vote_count), 0);
+  if (!data.length) { resultsMessage(container, 'No data yet.'); return; }
   container.innerHTML = data.slice(0,5).map((c,i) => {
-    const pct = total > 0 ? Math.round((c.vote_count / total) * 100) : 0;
+    const pct = total > 0 ? Math.round((Number(c.vote_count) / total) * 100) : 0;
     const medal = ['🥇','🥈','🥉'][i] || '';
     return `<div class="result-wrap">
-      <div class="result-head"><span>${medal} ${esc(c.name)}</span><span>${c.vote_count} votes</span></div>
+      <div class="result-head"><span>${medal} ${esc(c.name)}</span><span>${Number(c.vote_count)} votes</span></div>
       <div class="result-bar"><div class="result-fill" style="width:${pct}%"></div></div>
     </div>`;
   }).join('');
@@ -383,21 +418,28 @@ async function loadQuickResults() {
 async function saveGroup() {
   const form = document.getElementById('groupForm');
   const fd   = new FormData(form);
-  const res  = await fetch('../api/group_actions.php', { method: 'POST', body: fd });
-  const data = await res.json();
-  alert(data.success ? '✅ ' + data.message : '❌ ' + data.message);
-  if (data.success) loadMyGroup();
+  try {
+    const res  = await apiFetch('../api/group_actions.php', { method: 'POST', body: fd });
+    const data = await res.json();
+    alert(data.success ? '✅ ' + data.message : '❌ ' + (data.message || 'Failed'));
+    if (data.success) loadMyGroup();
+  } catch (e) {
+    alert('❌ Could not save group.');
+  }
 }
 
 async function addCandidate() {
   const form = document.getElementById('candidateForm');
   const fd   = new FormData(form);
   if (!fd.get('name') || !fd.get('election_id')) { alert('⚠️ Name and election are required.'); return; }
-  if (myGroup) fd.set('group_id', myGroup.id);
-  const res  = await fetch('../api/group_actions.php', { method: 'POST', body: fd });
-  const data = await res.json();
-  alert(data.success ? '✅ ' + data.message : '❌ ' + data.message);
-  if (data.success) { form.reset(); loadMyCandidates(); }
+  try {
+    const res  = await apiFetch('../api/group_actions.php', { method: 'POST', body: fd });
+    const data = await res.json();
+    alert(data.success ? '✅ ' + data.message : '❌ ' + (data.message || 'Failed'));
+    if (data.success) { form.reset(); loadMyCandidates(); }
+  } catch (e) {
+    alert('❌ Could not add candidate.');
+  }
 }
 
 function showView(id, el) {
@@ -410,7 +452,8 @@ function showView(id, el) {
 }
 
 function esc(s) {
-  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 </script>
 </body>
