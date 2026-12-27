@@ -93,5 +93,5 @@ try {
 }
 
 unset($_SESSION['old_register']);
-flash_set('success', 'Registration successful! Please wait for admin approval.');
+flash_set('success', 'Registration successful! Your account is waiting for approval. You can sign in after an admin approves it.');
 redirect_to('../index.php');

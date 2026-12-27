@@ -47,12 +47,12 @@ try {
     $credentialIdB64 = base64url_encode($record->publicKeyCredentialId);
     $existing = wc_find_by_credential_id($credentialIdB64);
     if ($existing) {
-        json_error('This fingerprint is already registered.', 409);
+        json_error('This passkey is already set up.', 409);
     }
 
     wc_save_new_record((int) $user['id'], $record);
-    json_response(['success' => true, 'message' => 'Fingerprint registered successfully!']);
+    json_response(['success' => true, 'message' => 'Passkey set up successfully!']);
 } catch (Throwable $e) {
     app_log('webauthn', 'Registration failed: ' . $e->getMessage(), ['user_id' => $user['id']]);
-    json_error('Fingerprint registration failed. Please try again.', 400);
+    json_error('Passkey setup failed. Please try again.', 400);
 }

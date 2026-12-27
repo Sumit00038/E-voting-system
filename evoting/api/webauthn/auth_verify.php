@@ -46,7 +46,7 @@ try {
     $credentialIdB64 = base64url_encode($credential->rawId);
     $row = wc_find_by_credential_id($credentialIdB64);
     if (!$row || (int) $row['user_id'] !== $userId) {
-        json_error('Fingerprint not recognised. Please register your fingerprint again.', 400);
+        json_error('Passkey not recognised. Set up your passkey again.', 400);
     }
 
     /** @var CredentialRecord $record */
@@ -62,7 +62,7 @@ try {
     );
 } catch (Throwable $e) {
     app_log('webauthn', 'Assertion failed: ' . $e->getMessage(), ['user_id' => $userId]);
-    json_error('Fingerprint verification failed. Please try again.', 400);
+    json_error('Passkey verification failed. Please try again.', 400);
 }
 
 // ─── Candidate and election window ─────────────
@@ -117,7 +117,7 @@ try {
     wc_update_record($updatedRecord);
     $db->commit();
 
-    json_response(['success' => true, 'message' => 'Your vote has been cast successfully! 🎉']);
+    json_response(['success' => true, 'message' => 'Your vote has been recorded. Results appear after the election closes.']);
 } catch (Throwable $e) {
     $db->rollback();
     $isDuplicate = ($e->getCode() == 1062) || (stripos($e->getMessage(), 'Duplicate') !== false);

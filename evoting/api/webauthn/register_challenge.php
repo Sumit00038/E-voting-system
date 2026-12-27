@@ -1,7 +1,7 @@
 <?php
 /**
  * WebAuthn registration — Step 1: create credential creation options.
- * POST only, CSRF protected. Replacing an existing fingerprint requires the account password.
+ * POST only, CSRF protected. Replacing an existing passkey requires the account password.
  */
 declare(strict_types=1);
 require_once __DIR__ . '/../../src/bootstrap.php';
@@ -26,14 +26,14 @@ if (!rate_limit_allow('webauthn_reg:' . $user['id'], 20, 3600)) {
 $userId = (int) $user['id'];
 $existingRows = wc_user_active_rows($userId);
 
-// Replacing an existing fingerprint needs the password (protects against a stolen session).
+// Replacing an existing passkey needs the password (protects against a stolen session).
 if ($existingRows) {
     $input = json_decode((string) file_get_contents('php://input'), true);
     $password = is_array($input) ? (string) ($input['password'] ?? '') : '';
     $pwStmt = db_query('SELECT password FROM users WHERE id = ? LIMIT 1', 'i', [$userId]);
     $pwRow = $pwStmt->get_result()->fetch_assoc();
     if ($password === '' || !$pwRow || !password_verify($password, (string) $pwRow['password'])) {
-        json_error('Enter your account password to replace your fingerprint.', 403);
+        json_error('Enter your account password to replace your passkey.', 403);
     }
 }
 

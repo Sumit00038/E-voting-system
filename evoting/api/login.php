@@ -47,11 +47,11 @@ if ($invalid) {
 }
 
 if ((int) $user['status'] === 0) {
-    flash_set('error', 'Your account is pending approval. Please wait.');
+    flash_set('error', 'Your account is waiting for approval. You can sign in after an admin approves it.');
     redirect_to('../index.php');
 }
 if ((int) $user['status'] === 2) {
-    flash_set('error', 'Your account has been rejected. Contact the administrator.');
+    flash_set('error', 'Your account was rejected. Contact the administrator.');
     redirect_to('../index.php');
 }
 

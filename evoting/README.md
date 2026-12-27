@@ -1,6 +1,6 @@
-# 🗳️ E-Voting System
+# E-Voting System
 
-A PHP + MySQL online voting system with WebAuthn (fingerprint / passkey) voting.
+A PHP + MySQL online voting system with WebAuthn passkey (fingerprint, face or PIN) voting.
 
 > **Status:** Phase 2 of a security upgrade is complete. This is **not yet production-ready**.
 > Votes are still stored with the voter ID in the same row (ballot secrecy comes in Phase 5).
@@ -76,7 +76,7 @@ mysqldump -u root -p voting > voting_backup.sql
 mysql -u root -p voting < database/migrations/2026_phase2.sql
 ```
 
-After the migration, users must register their fingerprint again (old custom WebAuthn data is removed), and existing users have no email until an admin sets one:
+After the migration, users must set up their passkey again (old custom WebAuthn data is removed), and existing users have no email until an admin sets one:
 
 ```sql
 UPDATE users SET email = 'user@example.com' WHERE mobile = '9876543210';
@@ -147,7 +147,7 @@ Open `http://localhost/evoting/`. WebAuthn works on `http://localhost`; any othe
 | XSS | Output escaping on pages, DOM `textContent` for messages, JS escaping fixed |
 | Headers | CSP, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS on HTTPS |
 | Errors | Internal errors logged to `storage/logs/`, generic messages shown to users |
-| Results | Live vote counts hidden while an election is open |
+| Results | Vote counts hidden while an election is open; results appear after the election closes |
 
 ---
 
@@ -174,8 +174,8 @@ Users have an `email` field now. With `MAIL_DRIVER=log`, reset links go to `stor
 | "Database connection failed" / "Service temporarily unavailable" | Check `.env` DB values and that MySQL is running |
 | Composer fails with "requires php >=8.4.1" | Use PHP 8.4.1 or newer (current XAMPP ships PHP 8.5) |
 | "Invalid or missing security token" | Refresh the page (session expired or old tab) |
-| Fingerprint prompt not showing | Use HTTPS (or localhost), a modern browser and a device with a platform authenticator |
-| "No fingerprint registered" | Register the fingerprint again after the Phase 2 migration |
-| "Fingerprint registration failed" | Check `storage/logs/app.log`; ensure `vendor/` is installed and `APP_URL` matches the site address |
+| Passkey prompt not showing | Use HTTPS (or localhost), a modern browser and a device with passkey support (fingerprint, face or PIN) |
+| "No passkey set up" | Set up your passkey again after the Phase 2 migration |
+| "Passkey setup failed" | Check `storage/logs/app.log`; ensure `vendor/` is installed and `APP_URL` matches the site address |
 | Password reset mail not received | With `MAIL_DRIVER=log`, open `storage/mail/mail.log`; for real delivery configure mail/SMTP |
 | Photo not uploading | Check `uploads/` is writable, file is JPG/PNG/GIF under 2 MB |

@@ -7,6 +7,7 @@
   <title>E-Voting System — Login</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/ui.css">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -16,9 +17,9 @@
       --card:   #ffffff;
       --blue:   #1a56db;
       --blue2:  #1e40af;
-      --green:  #059669;
-      --red:    #dc2626;
-      --muted:  #6b7280;
+      --green:  #047857;
+      --red:    #b91c1c;
+      --muted:  #4b5563;
       --border: #e5e7eb;
       --radius: 14px;
     }
@@ -76,12 +77,13 @@
       background: rgba(255,255,255,.12);
       border-radius: 18px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 32px;
+      color: #fff;
       margin-bottom: 32px;
       position: relative; z-index: 1;
       backdrop-filter: blur(8px);
       border: 1px solid rgba(255,255,255,.15);
     }
+    .brand-icon .icon { width: 34px; height: 34px; vertical-align: 0; }
     .left h1 {
       color: #fff;
       font-size: clamp(28px, 3vw, 38px);
@@ -91,10 +93,10 @@
       position: relative; z-index: 1;
     }
     .left p {
-      color: rgba(255,255,255,.65);
+      color: rgba(255,255,255,.82);
       font-size: 15px;
       line-height: 1.7;
-      max-width: 340px;
+      max-width: 360px;
       position: relative; z-index: 1;
     }
     .features {
@@ -107,16 +109,15 @@
     }
     .features li {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 12px;
-      color: rgba(255,255,255,.8);
+      color: rgba(255,255,255,.88);
       font-size: 14px;
+      line-height: 1.5;
     }
-    .features li span.dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: #34d399;
-      flex-shrink: 0;
+    .features li .icon {
+      color: #34d399;
+      margin-top: 2px;
     }
 
     /* ── Right Panel ── */
@@ -135,13 +136,23 @@
     .card-head p  { font-size: 14px; color: var(--muted); margin-top: 6px; }
 
     .alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
       background: #fef2f2;
       border: 1px solid #fecaca;
       color: var(--red);
       padding: 12px 16px;
       border-radius: 10px;
       font-size: 14px;
+      line-height: 1.5;
       margin-bottom: 20px;
+    }
+    .alert .icon { margin-top: 2px; }
+    .alert.success {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: var(--green);
     }
 
     label {
@@ -158,7 +169,7 @@
       border: 1.5px solid var(--border);
       border-radius: var(--radius);
       font-family: inherit;
-      font-size: 15px;
+      font-size: 16px;
       color: var(--ink);
       background: #fff;
       transition: border-color .2s, box-shadow .2s;
@@ -177,6 +188,7 @@
     }
     .role-tab {
       flex: 1;
+      min-height: 44px;
       padding: 10px;
       border: 1.5px solid var(--border);
       border-radius: 10px;
@@ -188,7 +200,12 @@
       font-weight: 500;
       color: var(--muted);
       transition: all .2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
+    .role-tab .icon { width: 18px; height: 18px; vertical-align: 0; }
     .role-tab.active {
       border-color: var(--blue);
       background: rgba(26,86,219,.06);
@@ -197,6 +214,7 @@
 
     .btn-login {
       width: 100%;
+      min-height: 48px;
       padding: 14px;
       background: var(--blue);
       color: #fff;
@@ -207,6 +225,10 @@
       font-weight: 600;
       cursor: pointer;
       transition: background .2s, transform .1s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
     }
     .btn-login:hover  { background: var(--blue2); }
     .btn-login:active { transform: scale(.99); }
@@ -218,11 +240,12 @@
       color: var(--muted);
     }
     .card-foot a { color: var(--blue); text-decoration: none; font-weight: 600; }
+    .card-foot a:hover { text-decoration: underline; }
 
     @media (max-width: 768px) {
       .page-wrap { grid-template-columns: 1fr; }
       .left { display: none; }
-      .right { padding: 32px 24px; align-items: flex-start; padding-top: 60px; }
+      .right { padding: 32px 20px; align-items: flex-start; padding-top: 56px; }
     }
   </style>
 </head>
@@ -244,14 +267,14 @@ $success = flash_get('success');
 
   <!-- Left -->
   <div class="left">
-    <div class="brand-icon">🗳️</div>
+    <div class="brand-icon"><?= icon('vote') ?></div>
     <h1>Secure Digital<br>Voting Platform</h1>
-    <p>Cast your vote from anywhere with biometric fingerprint security and real-time results.</p>
+    <p>Cast your vote with a passkey (fingerprint, face or PIN). Results appear after the election closes.</p>
     <ul class="features">
-      <li><span class="dot"></span> Fingerprint authentication for every vote</li>
-      <li><span class="dot"></span> Tamper-proof vote recording</li>
-      <li><span class="dot"></span> Real-time election results</li>
-      <li><span class="dot"></span> Multi-party group management</li>
+      <li><?= icon('key') ?><span>Passkey voting (fingerprint, face or PIN)</span></li>
+      <li><?= icon('check-circle') ?><span>One vote per voter in each election</span></li>
+      <li><?= icon('clock') ?><span>Results appear after the election closes</span></li>
+      <li><?= icon('users') ?><span>Group and candidate management</span></li>
     </ul>
   </div>
 
@@ -264,35 +287,41 @@ $success = flash_get('success');
       </div>
 
       <?php if ($error): ?>
-        <div class="alert">⚠️ <?= e($error) ?></div>
+        <div class="alert" role="alert"><?= icon('alert-circle') ?><span><?= e($error) ?></span></div>
       <?php endif; ?>
       <?php if ($success): ?>
-        <div class="alert" style="background:#ecfdf5;border-color:#a7f3d0;color:#059669">✅ <?= e($success) ?></div>
+        <div class="alert success" role="status"><?= icon('check-circle') ?><span><?= e($success) ?></span></div>
       <?php endif; ?>
 
       <form action="api/login.php" method="POST">
         <?= csrf_field() ?>
         <input type="hidden" name="role" id="roleInput" value="1">
 
-        <div class="role-tabs">
-          <button type="button" class="role-tab active" onclick="setRole(1, this)">🗳️ Voter</button>
-          <button type="button" class="role-tab"        onclick="setRole(2, this)">👥 Group Admin</button>
+        <div class="role-tabs" role="group" aria-label="Account type">
+          <button type="button" class="role-tab active" aria-pressed="true" onclick="setRole(1, this)">
+            <?= icon('vote') ?><span>Voter</span>
+          </button>
+          <button type="button" class="role-tab" aria-pressed="false" onclick="setRole(2, this)">
+            <?= icon('users') ?><span>Group Admin</span>
+          </button>
         </div>
 
         <div class="field">
-          <label>Mobile Number</label>
-          <input type="tel" name="mobile" placeholder="Enter 10-digit mobile number" required maxlength="15">
+          <label for="loginMobile">Mobile Number</label>
+          <input type="tel" id="loginMobile" name="mobile" placeholder="Enter 10-digit mobile number" required maxlength="15"
+                 autocomplete="tel" inputmode="numeric">
         </div>
 
         <div class="field">
-          <label>Password</label>
-          <input type="password" name="password" placeholder="Enter your password" required>
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" name="password" placeholder="Enter your password" required
+                 autocomplete="current-password">
         </div>
         <div style="text-align:right;margin:-10px 0 18px">
           <a href="forgot_password.php" style="font-size:13px;color:var(--blue);text-decoration:none;font-weight:600">Forgot password?</a>
         </div>
 
-        <button type="submit" class="btn-login">Sign In →</button>
+        <button type="submit" class="btn-login"><span>Sign In</span><?= icon('arrow-right') ?></button>
       </form>
 
       <div class="card-foot">
@@ -306,8 +335,12 @@ $success = flash_get('success');
 <script>
 function setRole(val, el) {
   document.getElementById('roleInput').value = val;
-  document.querySelectorAll('.role-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.role-tab').forEach(t => {
+    t.classList.remove('active');
+    t.setAttribute('aria-pressed', 'false');
+  });
   el.classList.add('active');
+  el.setAttribute('aria-pressed', 'true');
 }
 </script>
 </body>

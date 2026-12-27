@@ -13,6 +13,7 @@ $GLOBALS['config'] = require APP_ROOT . '/config/config.php';
 require_once APP_ROOT . '/vendor/autoload.php';
 require_once APP_ROOT . '/src/db.php';
 require_once APP_ROOT . '/src/security.php';
+require_once APP_ROOT . '/src/icons.php';
 require_once APP_ROOT . '/src/upload.php';
 require_once APP_ROOT . '/src/mailer.php';
 require_once APP_ROOT . '/src/webauthn.php';

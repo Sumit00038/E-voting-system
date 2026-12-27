@@ -21,7 +21,7 @@ if (!rate_limit_allow('webauthn_auth:' . $userId, 60, 600)) {
 
 $rows = wc_user_active_rows($userId);
 if (!$rows) {
-    json_error('No fingerprint registered. Please register your fingerprint first.', 400);
+    json_error('No passkey set up. Set up your passkey first.', 400);
 }
 
 $allowCredentials = [];
@@ -34,7 +34,7 @@ foreach ($rows as $row) {
     }
 }
 if (!$allowCredentials) {
-    json_error('No fingerprint registered. Please register your fingerprint first.', 400);
+    json_error('No passkey set up. Set up your passkey first.', 400);
 }
 
 $options = PublicKeyCredentialRequestOptions::create(

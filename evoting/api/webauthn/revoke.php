@@ -1,6 +1,6 @@
 <?php
 /**
- * Revoke all registered fingerprints for the logged-in voter.
+ * Revoke all registered passkeys for the logged-in voter.
  * Requires POST, CSRF token and the account password.
  */
 declare(strict_types=1);
@@ -26,5 +26,5 @@ if ($password === '' || !$pwRow || !password_verify($password, (string) $pwRow['
 }
 
 wc_revoke_all_for_user($userId);
-app_log('webauthn', 'Fingerprint credentials revoked by user', ['user_id' => $userId]);
-json_response(['success' => true, 'message' => 'Fingerprint removed.']);
+app_log('webauthn', 'Passkey credentials revoked by user', ['user_id' => $userId]);
+json_response(['success' => true, 'message' => 'Passkey removed.']);
