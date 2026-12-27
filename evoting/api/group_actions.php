@@ -35,7 +35,7 @@ switch ($action) {
         }
 
         // Group always comes from the logged-in admin's own group.
-        $gStmt = db_query('SELECT id FROM groups WHERE admin_id = ? LIMIT 1', 'i', [$adminId]);
+        $gStmt = db_query('SELECT id FROM `groups` WHERE admin_id = ? LIMIT 1', 'i', [$adminId]);
         $group = $gStmt->get_result()->fetch_assoc();
         if (!$group) {
             json_error('Create your group first before adding candidates.');
@@ -81,26 +81,26 @@ switch ($action) {
             json_error($e->getMessage());
         }
 
-        $existing = db_query('SELECT id FROM groups WHERE admin_id = ? LIMIT 1', 'i', [$adminId]);
+        $existing = db_query('SELECT id FROM `groups` WHERE admin_id = ? LIMIT 1', 'i', [$adminId]);
         $existRow = $existing->get_result()->fetch_assoc();
 
         if ($existRow) {
             if ($symbol !== null) {
                 db_query(
-                    'UPDATE groups SET name = ?, description = ?, symbol = ? WHERE admin_id = ?',
+                    'UPDATE `groups` SET name = ?, description = ?, symbol = ? WHERE admin_id = ?',
                     'sssi',
                     [$gName, $desc, $symbol, $adminId]
                 );
             } else {
                 db_query(
-                    'UPDATE groups SET name = ?, description = ? WHERE admin_id = ?',
+                    'UPDATE `groups` SET name = ?, description = ? WHERE admin_id = ?',
                     'ssi',
                     [$gName, $desc, $adminId]
                 );
             }
         } else {
             db_query(
-                'INSERT INTO groups (name, description, symbol, admin_id) VALUES (?, ?, ?, ?)',
+                'INSERT INTO `groups` (name, description, symbol, admin_id) VALUES (?, ?, ?, ?)',
                 'sssi',
                 [$gName, $desc, $symbol, $adminId]
             );
@@ -125,7 +125,7 @@ switch ($action) {
         $stmt = db_query(
             'SELECT c.name, c.vote_count, c.photo, g.name AS group_name
              FROM candidates c
-             LEFT JOIN groups g ON c.group_id = g.id
+             LEFT JOIN `groups` g ON c.group_id = g.id
              WHERE c.election_id = ?
              ORDER BY c.vote_count DESC',
             'i',
@@ -157,7 +157,7 @@ switch ($action) {
                     CASE WHEN e.status = 2 OR e.end_time < NOW() THEN c.vote_count ELSE NULL END AS vote_count
              FROM candidates c
              JOIN elections e ON e.id = c.election_id
-             JOIN groups g ON g.id = c.group_id
+             JOIN `groups` g ON g.id = c.group_id
              WHERE g.admin_id = ?
              ORDER BY e.start_time DESC, c.name",
             'i',
@@ -186,7 +186,7 @@ switch ($action) {
 
     case 'my_group': {
         $stmt = db_query(
-            'SELECT id, name, description, symbol, admin_id, created_at FROM groups WHERE admin_id = ? LIMIT 1',
+            'SELECT id, name, description, symbol, admin_id, created_at FROM `groups` WHERE admin_id = ? LIMIT 1',
             'i',
             [$adminId]
         );

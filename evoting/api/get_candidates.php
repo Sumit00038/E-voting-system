@@ -35,7 +35,7 @@ if ($electionId > 0) {
             'SELECT c.id, c.name, c.photo, c.manifesto, c.election_id,
                     g.name AS group_name, g.symbol AS group_symbol
              FROM candidates c
-             LEFT JOIN groups g ON c.group_id = g.id
+             LEFT JOIN `groups` g ON c.group_id = g.id
              WHERE c.election_id = ?
              ORDER BY c.name',
             'i',
@@ -49,7 +49,7 @@ if ($electionId > 0) {
                     {$voteCol} AS vote_count,
                     g.name AS group_name, g.symbol AS group_symbol
              FROM candidates c
-             LEFT JOIN groups g ON c.group_id = g.id
+             LEFT JOIN `groups` g ON c.group_id = g.id
              WHERE c.election_id = ?
              ORDER BY c.name",
             'i',
