@@ -1,120 +1,164 @@
-# 🗳️ E-Voting System — Complete Setup Guide
+# 🗳️ E-Voting System — Setup Guide
 
-A full-featured online voting system with **biometric fingerprint authentication** (WebAuthn) built in PHP + MySQL.
+A PHP + MySQL online voting system with WebAuthn (fingerprint / passkey) voting.
+
+> **Status:** Phase 2 of a security upgrade is complete. This is **not yet production-ready**.
+> Do not use it for public or government elections without independent security audits, legal review and certification.
 
 ---
 
 ## 📁 Project Structure
 
-```
+```text
 evoting/
 ├── index.php                  ← Login page
-├── register.html              ← Registration page
+├── register.php               ← Registration page (Voter accounts only)
+├── forgot_password.php        ← Password reset request
+├── reset_password.php         ← Choose a new password (single-use link)
+├── .env.example               ← Configuration template (copy to .env)
 ├── .htaccess                  ← Security rules
-├── database.sql               ← Full DB schema (import this first!)
-│
+├── database.sql               ← Full DB schema for a fresh install
+├── database/migrations/       ← SQL migrations for existing databases
+├── composer.json / .lock      ← PHP dependencies (web-auth/webauthn-lib)
+├── config/config.php          ← Loads .env settings
+├── src/
+│   ├── bootstrap.php          ← Config, session, security headers, error handling
+│   ├── db.php                 ← MySQL connection + query helper
+│   ├── security.php           ← CSRF, auth guards, rate limits, session helpers
+│   ├── upload.php             ← Secure image upload checks
+│   ├── mailer.php             ← Mail sender (log driver for development)
+│   └── webauthn.php           ← web-auth/webauthn-lib bridge + credential storage
 ├── api/
-│   ├── connect.php            ← DB connection + helpers
-│   ├── login.php              ← Login handler
-│   ├── register.php           ← Registration handler
-│   ├── logout.php             ← Session destroy
-│   ├── voter_info.php         ← Voter profile + elections API
-│   ├── get_candidates.php     ← Candidates list API
-│   ├── group_actions.php      ← Group admin API
+│   ├── login.php  register.php  logout.php
+│   ├── voter_info.php  get_candidates.php  group_actions.php
+│   ├── password_reset_request.php  password_reset_confirm.php
 │   └── webauthn/
-│       ├── register_challenge.php  ← Step 1: Generate fingerprint reg challenge
-│       ├── register_verify.php     ← Step 2: Verify & store fingerprint
-│       ├── auth_challenge.php      ← Step 1: Generate vote auth challenge
-│       └── auth_verify.php         ← Step 2: Verify fingerprint & cast vote
-│
-├── voter/
-│   └── dashboard.php          ← Voter interface (vote + fingerprint setup)
-│
-├── group/
-│   └── dashboard.php          ← Group admin interface (candidates + results)
-│
-└── uploads/                   ← User/candidate photos (auto-used)
+│       ├── register_challenge.php  register_verify.php
+│       ├── auth_challenge.php      auth_verify.php
+│       └── revoke.php
+├── voter/dashboard.php        ← Voter interface (vote + fingerprint setup)
+├── group/dashboard.php        ← Group admin interface (group, candidates, results)
+├── uploads/                   ← Public photos (PHP execution denied)
+└── storage/                   ← Logs and development mail (not public)
 ```
 
 ---
 
-## ⚡ Quick Setup (XAMPP / WAMP)
+## ⚡ Setup (XAMPP / WAMP, local)
 
-### Step 1 — Copy files
-Place the entire `evoting/` folder in:
-- **XAMPP**: `C:/xampp/htdocs/evoting/`
-- **WAMP**:  `C:/wamp64/www/evoting/`
+### Requirements
 
-### Step 2 — Import database
-1. Open **phpMyAdmin** → `http://localhost/phpmyadmin`
-2. Click **Import** → choose `evoting/database.sql`
-3. Click **Go**
+- **PHP 8.4.1 or newer** with the `openssl`, `json`, `mysqli`, `fileinfo` and `mbstring` extensions.
+  Current XAMPP builds ship PHP 8.5, which works. Older XAMPP builds with PHP 8.1 or 8.2 are **too old**; update XAMPP or install a newer PHP.
+- **Composer** (https://getcomposer.org/download/)
+- **MySQL 8** or **MariaDB** (XAMPP includes MariaDB)
+- A modern browser with WebAuthn support (for fingerprint / passkey login)
 
-### Step 3 — Configure DB (if needed)
-Open `api/connect.php` and update:
-```php
-define('DB_HOST', 'localhost');
-define('DB_USER', 'root');
-define('DB_PASS', '');       // your MySQL password
-define('DB_NAME', 'voting');
+### 1. Place the files
+
+Copy the `evoting/` folder into your web root:
+
+- **XAMPP:** `C:/xampp/htdocs/evoting/`
+- **WAMP:**  `C:/wamp64/www/evoting/`
+
+### 2. Install dependencies
+
+```bash
+cd evoting
+composer install
 ```
 
-### Step 4 — Run
+### 3. Create the database
+
+**Fresh install:** import `database.sql` in phpMyAdmin (http://localhost/phpmyadmin → Import → choose `evoting/database.sql` → Go), or with the command line:
+
+```bash
+mysql -u root -p < database.sql
+```
+
+This creates the database `voting` and all tables, and adds one sample election.
+
+**Existing database:** back up first, then run the Phase 2 migration:
+
+```bash
+mysqldump -u root -p voting > voting_backup.sql
+mysql -u root -p voting < database/migrations/2026_phase2.sql
+```
+
+### 4. Configure `.env`
+
+Copy `.env.example` to `.env` and set your values. For local XAMPP:
+
+```env
+APP_ENV=development
+APP_DEBUG=true
+APP_URL=http://localhost/evoting
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASS=
+DB_NAME=voting
+MAIL_DRIVER=log
+MAIL_FROM=no-reply@example.com
+```
+
+The `.env` file is blocked by `.htaccess` and excluded from git. Keep it out of commits.
+
+### 5. Approve a voter, create a group admin and create an election
+
+There is no admin panel yet. Use SQL (phpMyAdmin → SQL tab, or `mysql`). The `voting` database is selected automatically by the import; if not, run `USE voting;` first.
+
+**Approve a voter** (new accounts start with `status = 0`):
+
+```sql
+UPDATE users SET status = 1 WHERE mobile = '9876543210';
+```
+
+**Create a group admin account** (role 2). The password must be a bcrypt hash. Generate it with:
+
+```bash
+php -r "echo password_hash('YourPassword', PASSWORD_DEFAULT), PHP_EOL;"
+```
+
+Then run the SQL (replace `<bcrypt-hash>` with the output):
+
+```sql
+INSERT INTO users (name, mobile, email, password, role, status)
+VALUES ('Party Admin', '9123456780', 'party@example.com', '<bcrypt-hash>', 2, 1);
+```
+
+**Create an election:**
+
+```sql
+INSERT INTO elections (title, description, start_time, end_time, status)
+VALUES ('General Election 2026', 'Description', '2026-01-01 09:00:00', '2026-01-31 17:00:00', 1);
+```
+
+`status`: `0` = Upcoming, `1` = Active, `2` = Closed. Voting is allowed only when `status = 1` and the current time is between `start_time` and `end_time`.
+
+After the group admin logs in, they create their group on the Group Admin dashboard before adding candidates.
+
+### 6. Run
+
 Open: **http://localhost/evoting/**
+
+WebAuthn works on `http://localhost` for development. Any other host needs HTTPS.
 
 ---
 
 ## 🗃️ Database Tables
 
-| Table                  | Purpose                                    |
-|------------------------|--------------------------------------------|
-| `users`                | Voters & Group admins (with WebAuthn cols) |
-| `groups`               | Political parties / groups                 |
-| `elections`            | Election events with start/end times       |
-| `candidates`           | Candidates registered per election         |
-| `votes`                | Vote records (voter → candidate)           |
-| `webauthn_challenges`  | Temporary challenge storage for WebAuthn   |
-
----
-
-## 👆 Fingerprint (WebAuthn) — How It Works
-
-The system uses the **W3C WebAuthn standard** (FIDO2), the same technology used by Google, GitHub, and banks.
-
-### Registration Flow
-1. Voter clicks **"Register Fingerprint"** on their dashboard
-2. Server generates a random 32-byte challenge
-3. Browser calls `navigator.credentials.create()` → device shows fingerprint prompt
-4. Credential public key is sent to server and stored in `users.webauthn_pubkey`
-
-### Voting Flow
-1. Voter selects a candidate → clicks **"Vote with Fingerprint"**
-2. Server generates a new authentication challenge
-3. Browser calls `navigator.credentials.get()` → device shows fingerprint prompt
-4. Server verifies credential ID matches, challenge matches, and vote is cast atomically
-
-### Browser & Device Support
-| Platform       | Support                          |
-|----------------|----------------------------------|
-| Windows 10/11  | ✅ Windows Hello (fingerprint/face/PIN) |
-| macOS          | ✅ Touch ID                      |
-| Android        | ✅ Fingerprint sensor            |
-| iOS 16+        | ✅ Face ID / Touch ID            |
-
-> ⚠️ **WebAuthn requires HTTPS in production!**  
-> On localhost it works over HTTP for development.  
-> For production, install an SSL certificate (Let's Encrypt is free).
-
----
-
-## 🔒 Security Features
-
-- **Passwords**: Hashed with `password_hash()` (bcrypt)
-- **SQL Injection**: All queries use prepared statements (`mysqli_prepare`)
-- **Replay attacks**: Sign counter checked + challenges deleted after use
-- **Double voting**: Unique constraint on `(voter_id, election_id)` + `has_voted` flag
-- **File uploads**: Extension whitelist + renamed files
-- **Session security**: PHP sessions with role-based access control
+| Table                  | Purpose                                            |
+|------------------------|----------------------------------------------------|
+| `users`                | Voters & group admins (role 1 = Voter, 2 = Group Admin) |
+| `groups`               | Political parties / groups                         |
+| `elections`            | Election events with start/end times               |
+| `candidates`           | Candidates registered per election                 |
+| `votes`                | Vote records (voter → candidate)                   |
+| `webauthn_credentials` | Registered fingerprints / passkeys                 |
+| `login_attempts`       | Failed login attempts (brute-force protection)     |
+| `rate_limits`          | Fixed-window rate limit counters                   |
+| `password_resets`      | Hashed single-use password reset tokens            |
 
 ---
 
@@ -122,36 +166,24 @@ The system uses the **W3C WebAuthn standard** (FIDO2), the same technology used 
 
 ### Voter (role = 1)
 - Register → wait for admin approval
-- Register fingerprint on dashboard
-- Browse active elections & candidates
-- Cast vote using fingerprint (one vote per election)
+- Register a fingerprint / passkey on the dashboard
+- Browse active elections and candidates
+- Cast one vote per election using fingerprint / passkey
 
 ### Group Admin (role = 2)
-- Register a group/party
-- Add candidates to active elections
-- View live results & vote counts
+- Created by SQL only
+- Create or edit their group / party on the dashboard
+- Add candidates to elections that have not started yet
+- View results after an election closes
 
 ---
 
-## 🔧 Admin Approval
+## 👆 Fingerprint (WebAuthn)
 
-Currently, user accounts start with `status = 0` (Pending).  
-To approve a voter, run this SQL:
-```sql
-UPDATE users SET status = 1 WHERE mobile = '9876543210';
-```
-Or build an admin panel and add this query with a button.
+The system uses the standards library `web-auth/webauthn-lib` (FIDO2 / WebAuthn).
 
----
-
-## ➕ Adding Elections
-
-Elections can be added via SQL:
-```sql
-INSERT INTO elections (title, description, start_time, end_time, status)
-VALUES ('General Election 2025', 'National election', '2025-01-01 09:00:00', '2025-01-31 17:00:00', 1);
-```
-`status`: 0 = Upcoming, 1 = Active, 2 = Closed
+- Windows 10/11 with Windows Hello, macOS with Touch ID, Android with fingerprint, iOS 16+ with Face ID / Touch ID.
+- A fingerprint prompt needs HTTPS (or `http://localhost` during development) and a device with a platform authenticator.
 
 ---
 
@@ -159,9 +191,12 @@ VALUES ('General Election 2025', 'National election', '2025-01-01 09:00:00', '20
 
 | Problem | Solution |
 |---------|----------|
-| "Database connection failed" | Check `connect.php` credentials; ensure MySQL is running |
-| Fingerprint prompt not appearing | Must be on HTTPS (or localhost); device needs biometric sensor |
-| "No active elections" | Insert an election with `status = 1` into the `elections` table |
-| Photo not uploading | Ensure `uploads/` folder exists and is writable (`chmod 755`) |
-| Registration redirects with "some error" | Check MySQL error in `register.php`, usually duplicate mobile |
+| "Database connection failed" / "Service temporarily unavailable" | Check `.env` DB values and ensure MySQL is running |
+| Composer fails with "requires php >=8.4.1" | Use PHP 8.4.1 or newer (current XAMPP ships PHP 8.5) |
+| "Invalid or missing security token" | Refresh the page (session expired or old tab) |
+| Fingerprint prompt not showing | Use HTTPS (or `localhost`), a modern browser and a device with a platform authenticator |
+| "No active elections" | Add an election with `status = 1` and a start/end time that includes now |
+| Password reset mail not received | With `MAIL_DRIVER=log`, open `storage/mail/mail.log` |
+| Photo not uploading | Check `uploads/` is writable, file is JPG/PNG/GIF under 2 MB |
 
+See `evoting/README.md` for the full security notes and development limits.

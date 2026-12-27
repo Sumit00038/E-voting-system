@@ -10,7 +10,7 @@ A PHP + MySQL online voting system with WebAuthn (fingerprint / passkey) voting.
 
 ## Project structure
 
-```
+```text
 evoting/
 ├── index.php                 Login page
 ├── register.php              Registration page (Voter accounts only)
@@ -52,7 +52,7 @@ Copy the `evoting/` folder into your web root (for example `C:/xampp/htdocs/evot
 
 ### 2. Install dependencies
 
-Composer is required (PHP 8.1+ with `openssl`, `mysqli`, `fileinfo`, `mbstring` extensions).
+Composer is required. The project needs **PHP 8.4.1 or newer** (the lock file requires it) with the `openssl`, `json`, `mysqli`, `fileinfo` and `mbstring` extensions. Current XAMPP builds ship PHP 8.5, which works. Older XAMPP builds with PHP 8.1 or 8.2 are too old; update XAMPP or use a newer PHP.
 
 ```bash
 cd evoting
@@ -66,6 +66,8 @@ composer install
 ```bash
 mysql -u root -p < database.sql
 ```
+
+The script creates the database `voting`, all tables and one sample election.
 
 **Existing database:** back up first, then run the Phase 2 migration:
 
@@ -84,22 +86,24 @@ UPDATE users SET email = 'user@example.com' WHERE mobile = '9876543210';
 
 Copy `.env.example` to `.env` and set your values. For local XAMPP:
 
-```
+```env
 APP_ENV=development
 APP_DEBUG=true
 APP_URL=http://localhost/evoting
 DB_HOST=127.0.0.1
+DB_PORT=3306
 DB_USER=root
 DB_PASS=
 DB_NAME=voting
 MAIL_DRIVER=log
+MAIL_FROM=no-reply@example.com
 ```
 
 The `.env` file is blocked by `.htaccess` and excluded from git. In production place it **outside the web root** or keep the deny rule in place.
 
-### 5. Create an admin / approve accounts
+### 5. Approve a voter, create a group admin and create an election
 
-There is no admin panel yet. Use SQL:
+There is no admin panel yet. Use SQL (phpMyAdmin → SQL tab, or `mysql`). If needed, run `USE voting;` first.
 
 ```sql
 -- Approve a voter
@@ -108,7 +112,7 @@ UPDATE users SET status = 1 WHERE mobile = '9876543210';
 -- Create a group admin account (password must be a bcrypt hash)
 -- Generate hash: php -r "echo password_hash('YourPassword', PASSWORD_DEFAULT), PHP_EOL;"
 INSERT INTO users (name, mobile, email, password, role, status)
-VALUES ('Party Admin', '9876543210', 'party@example.com', '<bcrypt-hash>', 2, 1);
+VALUES ('Party Admin', '9123456780', 'party@example.com', '<bcrypt-hash>', 2, 1);
 
 -- Create an election
 INSERT INTO elections (title, description, start_time, end_time, status)
@@ -116,6 +120,8 @@ VALUES ('General Election 2026', 'Description', '2026-01-01 09:00:00', '2026-01-
 ```
 
 `status`: 0 = Upcoming, 1 = Active, 2 = Closed. Voting is allowed only when `status = 1` and the current time is between `start_time` and `end_time`.
+
+After the group admin logs in, they create their group on the Group Admin dashboard before adding candidates.
 
 ### 6. Run
 
@@ -166,6 +172,7 @@ Users have an `email` field now. With `MAIL_DRIVER=log`, reset links go to `stor
 | Problem | Solution |
 |---|---|
 | "Database connection failed" / "Service temporarily unavailable" | Check `.env` DB values and that MySQL is running |
+| Composer fails with "requires php >=8.4.1" | Use PHP 8.4.1 or newer (current XAMPP ships PHP 8.5) |
 | "Invalid or missing security token" | Refresh the page (session expired or old tab) |
 | Fingerprint prompt not showing | Use HTTPS (or localhost), a modern browser and a device with a platform authenticator |
 | "No fingerprint registered" | Register the fingerprint again after the Phase 2 migration |
