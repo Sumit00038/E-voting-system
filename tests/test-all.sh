@@ -247,7 +247,7 @@ fi
 
 echo
 echo "=== PHPUnit ==="
-"$PHP_BIN" "$PHPUNIT" --bootstrap "$TESTS/support/TestEnv.php" --cache-directory "$RUNTIME/phpunit-cache" --colors=never "$TESTS/php"
+"$PHP_BIN" "$PHPUNIT" --bootstrap "$TESTS/support/TestBootstrap.php" --cache-directory "$RUNTIME/phpunit-cache" --colors=never "$TESTS/php"
 PHPUNIT_CODE=$?
 
 reset_test_db >/dev/null || exit 2

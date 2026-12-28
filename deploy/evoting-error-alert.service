@@ -1,0 +1,7 @@
+[Unit]
+Description=Send recent E-voting server errors to alert webhook
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/evoting-error-alert.sh

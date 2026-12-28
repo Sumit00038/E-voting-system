@@ -7,12 +7,12 @@ Options -Indexes
 </FilesMatch>
 
 # Deny non-public file types
-<FilesMatch "\.(env|sql|md|log|lock|ini|sh|bak)$">
+<FilesMatch "(?i)\.(env|example|dist|sql|md|log|lock|ini|sh|bak|xml|json|yml|yaml|toml|conf|cnf|pem|key|crt|phar)$">
   Require all denied
 </FilesMatch>
 
-# Deny direct access to internal folders
-<If "%{REQUEST_URI} =~ m#/(config|src|storage|vendor|database)/#">
+# Deny direct access to internal folders and repository files
+<If "%{REQUEST_URI} =~ m#/(config|src|storage|vendor|database|bin|tests|\.git)(/|$)#">
   Require all denied
 </If>
 

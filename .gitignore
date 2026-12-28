@@ -16,6 +16,7 @@
 !/evoting/uploads/.htaccess
 
 # local tools / temp files
+/.composer-tmp/
 /composer.phar
 /_ca.pem
 /_certs.ps1

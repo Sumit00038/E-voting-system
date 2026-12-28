@@ -1,0 +1,10 @@
+[Unit]
+Description=E-voting weekly restore verification
+Wants=network-online.target
+After=network-online.target mariadb.service
+OnFailure=evoting-error-alert.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/evoting-restore-verify.sh
