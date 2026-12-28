@@ -1,0 +1,66 @@
+name: Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: voting_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mysqli, openssl, curl, mbstring, fileinfo, sodium
+          tools: composer:v2
+          coverage: none
+
+      - name: Install application dependencies
+        working-directory: evoting
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install test dependencies
+        working-directory: tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Download PHPUnit
+        run: |
+          mkdir -p tests/tools
+          curl -fsSL -o tests/tools/phpunit.phar https://phar.phpunit.de/phpunit-11.phar
+
+      - name: Run all tests
+        env:
+          CI: 'true'
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: '3306'
+          TEST_DB_USER: root
+          TEST_DB_PASS: root
+          TEST_DB_NAME: voting_test
+          TEST_APP_PORT: '8091'
+          TEST_BASE_URL: http://localhost:8091
+        run: bash tests/test-all.sh

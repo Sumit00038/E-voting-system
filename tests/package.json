@@ -1,0 +1,9 @@
+{
+  "name": "evoting-tests",
+  "private": true,
+  "description": "Browser and virtual-authenticator tests for the E-Voting System",
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "mysql2": "^3.15.0"
+  }
+}

@@ -20,3 +20,11 @@
 /_ca.pem
 /_certs.ps1
 /ui-screenshots/
+
+# local test settings and downloaded test tools
+/.env.test
+/tests/tools/phpunit.phar
+/tests/node_modules/
+/tests/runtime/
+/tests/test-results/
+/tests/playwright-report/
