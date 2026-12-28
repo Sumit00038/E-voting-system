@@ -48,7 +48,7 @@ final class SecrecyTest extends TestCase
 
     public function testAppLogsDoNotLinkVoterToChoice(): void
     {
-        $logDir = TestDatabase::rootDir() . '/evoting/storage/logs';
+        $logDir = dirname(__DIR__, 2) . '/evoting/storage/logs';
         $issues = [];
         foreach (glob($logDir . '/*.log') ?: [] as $file) {
             foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $lineNumber => $line) {

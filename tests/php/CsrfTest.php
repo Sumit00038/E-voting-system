@@ -46,6 +46,7 @@ final class CsrfTest extends TestCase
     public function testGroupAdminWriteRejectsMissingAndWrongCsrf(): void
     {
         $client = new HttpClient($this->base);
+        TestDatabase::connect()->query('UPDATE admin_mfa SET last_totp_step = NULL WHERE user_id = ' . TestDatabase::GROUP_ADMIN);
         $login = $client->login(TestDatabase::USERS[TestDatabase::GROUP_ADMIN]['mobile'], 2);
         $this->assertSame(302, $login['status']);
         $this->assertStringContainsString('admin_mfa.php', $login['location']);
