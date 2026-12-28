@@ -96,4 +96,15 @@ final class HttpClient
             'role' => (string) $role,
         ]);
     }
+
+    /** Submit the admin second factor after the password step. */
+    public function completeAdminMfa(?string $code = null): array
+    {
+        $page = $this->get('/admin_mfa.php');
+        $token = $this->csrfFrom($page['body']);
+        return $this->post('/api/admin_mfa_verify.php', [
+            'csrf_token' => $token,
+            'code' => $code ?? TestDatabase::totpNow(),
+        ]);
+    }
 }

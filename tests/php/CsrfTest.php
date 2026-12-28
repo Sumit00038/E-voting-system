@@ -48,7 +48,10 @@ final class CsrfTest extends TestCase
         $client = new HttpClient($this->base);
         $login = $client->login(TestDatabase::USERS[TestDatabase::GROUP_ADMIN]['mobile'], 2);
         $this->assertSame(302, $login['status']);
-        $this->assertStringContainsString('group/dashboard.php', $login['location']);
+        $this->assertStringContainsString('admin_mfa.php', $login['location']);
+        $mfa = $client->completeAdminMfa();
+        $this->assertSame(302, $mfa['status']);
+        $this->assertStringContainsString('group/dashboard.php', $mfa['location']);
 
         $dashboard = $client->get('/group/dashboard.php');
         $this->assertSame(200, $dashboard['status']);

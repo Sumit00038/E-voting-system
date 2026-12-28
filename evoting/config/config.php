@@ -37,11 +37,24 @@ $get = static function (string $key, mixed $default = null) use ($env): mixed {
 };
 
 $appEnv = (string) $get('APP_ENV', 'production');
+$debugRequested = filter_var(
+    $get('APP_DEBUG', $appEnv !== 'production' ? 'true' : 'false'),
+    FILTER_VALIDATE_BOOLEAN
+);
+// Production never shows detailed errors, even if APP_DEBUG was left on.
+$appDebug = $appEnv === 'production' ? false : $debugRequested;
+
+$appUrl = rtrim((string) $get('APP_URL', 'http://localhost/evoting'), '/');
+$origin = rtrim((string) $get('WEBAUTHN_ORIGIN', $appUrl), '/');
+$rpId = strtolower(trim((string) $get('WEBAUTHN_RP_ID', (string) (parse_url($appUrl, PHP_URL_HOST) ?: 'localhost'))));
 
 return [
     'app_env' => $appEnv,
-    'app_debug' => filter_var($get('APP_DEBUG', $appEnv !== 'production' ? 'true' : 'false'), FILTER_VALIDATE_BOOLEAN),
-    'app_url' => rtrim((string) $get('APP_URL', 'http://localhost/evoting'), '/'),
+    'app_debug' => $appDebug,
+    'app_url' => $appUrl,
+    'app_key' => (string) $get('APP_KEY', ''),
+    'webauthn_rp_id' => $rpId,
+    'webauthn_origin' => $origin,
 
     'db_host' => (string) $get('DB_HOST', '127.0.0.1'),
     'db_port' => (int) $get('DB_PORT', 3306),

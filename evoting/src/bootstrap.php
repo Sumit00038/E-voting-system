@@ -17,11 +17,30 @@ require_once APP_ROOT . '/src/icons.php';
 require_once APP_ROOT . '/src/upload.php';
 require_once APP_ROOT . '/src/mailer.php';
 require_once APP_ROOT . '/src/webauthn.php';
+require_once APP_ROOT . '/src/mfa.php';
 
 function config(?string $key = null): mixed
 {
     $config = $GLOBALS['config'] ?? [];
     return $key === null ? $config : ($config[$key] ?? null);
+}
+
+/** Remove secrets and vote-choice fields before anything is written to a log. */
+function app_log_sanitize(array $context): array
+{
+    $out = [];
+    foreach ($context as $key => $value) {
+        $name = strtolower((string) $key);
+        if (preg_match('/pass|secret|token|code|ballot|choice|candidate|voter|credential/', $name)) {
+            continue;
+        }
+        if (is_array($value)) {
+            $out[$key] = app_log_sanitize($value);
+        } elseif (is_scalar($value) || $value === null) {
+            $out[$key] = $value;
+        }
+    }
+    return $out;
 }
 
 function app_log(string $channel, string $message, array $context = []): void
@@ -30,6 +49,7 @@ function app_log(string $channel, string $message, array $context = []): void
     if (!is_dir($dir)) {
         @mkdir($dir, 0775, true);
     }
+    $context = app_log_sanitize($context);
     $line = sprintf(
         "[%s] %s: %s%s\n",
         date('Y-m-d H:i:s'),
@@ -43,6 +63,7 @@ function app_log(string $channel, string $message, array $context = []): void
 // ─── Error handling: never show internal details to users ───
 error_reporting(E_ALL);
 ini_set('display_errors', config('app_debug') ? '1' : '0');
+ini_set('display_startup_errors', config('app_debug') ? '1' : '0');
 ini_set('log_errors', '1');
 ini_set('error_log', APP_ROOT . '/storage/logs/php-error.log');
 
@@ -68,6 +89,10 @@ set_exception_handler(static function (Throwable $e): void {
     exit;
 });
 
+if (PHP_SAPI === 'cli') {
+    return;
+}
+
 // ─── Security headers ───
 if (!headers_sent()) {
     header_remove('X-Powered-By');
@@ -75,6 +100,9 @@ if (!headers_sent()) {
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()');
+    header('Cross-Origin-Opener-Policy: same-origin');
+    header('Cross-Origin-Resource-Policy: same-origin');
+    header('X-Permitted-Cross-Domain-Policies: none');
     // Inline styles and scripts are still used until the Bootstrap migration (Phase 8).
     header(
         "Content-Security-Policy: default-src 'self'; "
@@ -89,4 +117,6 @@ if (!headers_sent()) {
     }
 }
 
-start_session();
+if (!defined('EVOTING_HEALTH')) {
+    start_session();
+}

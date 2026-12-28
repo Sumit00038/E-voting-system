@@ -53,6 +53,9 @@ export DB_USER="$TEST_DB_USER"
 export DB_PASS="$TEST_DB_PASS"
 export DB_NAME="$TEST_DB_NAME"
 export MAIL_DRIVER=log
+if [ -z "${APP_KEY:-}" ]; then
+  export APP_KEY="$("$PHP_BIN" -r 'echo base64_encode(random_bytes(32));')"
+fi
 case "$(uname -s 2>/dev/null || echo unknown)" in
   MINGW*|MSYS*|CYGWIN*) unset PHP_CLI_SERVER_WORKERS ;;
   *) export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}" ;;
@@ -122,7 +125,99 @@ fi
 
 echo "Using test database $TEST_DB_NAME on $TEST_DB_HOST:$TEST_DB_PORT"
 reset_test_db() {
-  "$PHP_BIN" -r 'require "tests/support/DbFixtures.php"; TestDatabase::reset(); TestDatabase::seed(); echo "Test database ready: " . TestDatabase::config()["name"] . "\n";'
+  "$PHP_BIN" <<'PHP'
+<?php
+require 'evoting/src/totp.php';
+require 'evoting/src/mfa_crypto.php';
+$host = getenv('TEST_DB_HOST');
+$port = (int) getenv('TEST_DB_PORT');
+$user = getenv('TEST_DB_USER');
+$pass = (string) getenv('TEST_DB_PASS');
+$name = getenv('TEST_DB_NAME');
+if ($name === 'voting' || !preg_match('/_test$/', (string) $name)) {
+    fwrite(STDERR, "Refusing non-test database\n");
+    exit(2);
+}
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$conn = new mysqli($host, $user, $pass, '', $port);
+$conn->query("DROP DATABASE IF EXISTS `{$name}`");
+$conn->query("CREATE DATABASE `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+$conn->select_db($name);
+$schema = (string) file_get_contents('evoting/database.sql');
+$schema = preg_replace('/^\s*CREATE DATABASE[^;]*;/mi', '', $schema) ?? $schema;
+$schema = preg_replace('/^\s*USE\s+`?[^;]+;/mi', '', $schema) ?? $schema;
+if (!$conn->multi_query($schema)) {
+    throw new RuntimeException('Could not load schema: ' . $conn->error);
+}
+do {
+    if ($result = $conn->store_result()) { $result->free(); }
+} while ($conn->more_results() && $conn->next_result());
+$hash = password_hash('TestPass123!', PASSWORD_DEFAULT);
+$users = [
+    [101, '9000000001', 'Approved Voter A', 1, 1],
+    [102, '9000000002', 'Approved Voter B', 1, 1],
+    [103, '9000000003', 'Approved Voter C', 1, 1],
+    [104, '9000000004', 'Approved Voter D', 1, 1],
+    [106, '9000000006', 'Approved Voter E', 1, 1],
+    [107, '9000000007', 'Approved Voter F', 1, 1],
+    [105, '9000000005', 'Unapproved Voter', 1, 0],
+    [201, '9000000010', 'Group Admin', 2, 1],
+    [202, '9000000011', 'Unenrolled Admin', 2, 1],
+];
+$stmt = $conn->prepare('INSERT INTO users (id, name, mobile, email, password, address, role, status, auth_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)');
+foreach ($users as [$id, $mobile, $uname, $role, $status]) {
+    $email = $mobile . '@example.test';
+    $address = 'Test address';
+    $stmt->bind_param('isssssii', $id, $uname, $mobile, $email, $hash, $address, $role, $status);
+    $stmt->execute();
+}
+$stmt->close();
+$secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+$key = mfa_key_from_base64((string) getenv('APP_KEY'));
+$enc = mfa_encrypt_with_key($secret, $key);
+$adminId = 201;
+$stmt = $conn->prepare('INSERT INTO admin_mfa (user_id, secret_enc) VALUES (?, ?)');
+$stmt->bind_param('is', $adminId, $enc);
+$stmt->execute();
+$stmt->close();
+$recHash = password_hash('A1B2C3D4E5F6', PASSWORD_DEFAULT);
+$stmt = $conn->prepare('INSERT INTO admin_recovery_codes (user_id, code_hash) VALUES (?, ?)');
+$stmt->bind_param('is', $adminId, $recHash);
+$stmt->execute();
+$stmt->close();
+$conn->query("INSERT INTO `groups` (id, name, description, admin_id) VALUES (301, 'Test Party', 'Test group', 201)");
+$offset = -86400;
+$elections = [
+    [401, 'Open Test Election', 'Open for voting', $offset, 86400, 1],
+    [402, 'Upcoming Test Election', 'Not open yet', 86400, 172800, 1],
+    [403, 'Ended Test Election', 'Past end time', -172800, -86400, 1],
+    [404, 'Closed Test Election', 'Status closed', $offset, 86400, 2],
+];
+$stmt = $conn->prepare('INSERT INTO elections (id, title, description, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?)');
+$now = time();
+foreach ($elections as [$id, $title, $desc, $start, $end, $status]) {
+    $st = date('Y-m-d H:i:s', $now + $start);
+    $et = date('Y-m-d H:i:s', $now + $end);
+    $stmt->bind_param('issssi', $id, $title, $desc, $st, $et, $status);
+    $stmt->execute();
+}
+$stmt->close();
+$candidates = [
+    [501, 'Candidate Alpha', 301, 401, 'Alpha manifesto'],
+    [502, 'Candidate Beta', 301, 401, 'Beta manifesto'],
+    [503, 'Candidate Gamma', 301, 402, 'Gamma manifesto'],
+    [504, 'Candidate Delta', 301, 403, 'Delta manifesto'],
+    [505, 'Candidate Epsilon', 301, 404, 'Epsilon manifesto'],
+];
+$stmt = $conn->prepare('INSERT INTO candidates (id, name, group_id, election_id, manifesto) VALUES (?, ?, ?, ?, ?)');
+foreach ($candidates as [$id, $cname, $groupId, $electionId, $manifesto]) {
+    $stmt->bind_param('isiis', $id, $cname, $groupId, $electionId, $manifesto);
+    $stmt->execute();
+}
+$stmt->close();
+$conn->close();
+echo "Test database ready: {$name}\n";
+PHP
 }
 reset_test_db || exit 2
 
@@ -152,7 +247,7 @@ fi
 
 echo
 echo "=== PHPUnit ==="
-"$PHP_BIN" "$PHPUNIT" -c "$TESTS/config.xml" --colors=never
+"$PHP_BIN" "$PHPUNIT" --bootstrap "$TESTS/support/TestEnv.php" --cache-directory "$RUNTIME/phpunit-cache" --colors=never "$TESTS/php"
 PHPUNIT_CODE=$?
 
 reset_test_db >/dev/null || exit 2

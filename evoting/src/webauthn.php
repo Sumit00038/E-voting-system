@@ -14,13 +14,37 @@ use Webauthn\Denormalizer\WebauthnSerializerFactory;
 use Webauthn\Exception\CounterException;
 
 /**
- * Relying Party ID = host name without port.
+ * Relying Party ID comes from configuration, never from the Host header.
  */
 function webauthn_rp_id(): string
 {
-    $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-    $host = preg_replace('/:\d+$/', '', $host) ?? 'localhost';
-    return $host !== '' ? $host : 'localhost';
+    return strtolower(trim((string) config('webauthn_rp_id')));
+}
+
+function webauthn_origin(): string
+{
+    return rtrim((string) config('webauthn_origin'), '/');
+}
+
+function webauthn_assert_config(): void
+{
+    $origin = webauthn_origin();
+    $rpId = webauthn_rp_id();
+    $parts = parse_url($origin);
+    if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host']) || $rpId === '') {
+        throw new RuntimeException('WebAuthn origin or RP ID is not configured correctly.');
+    }
+    $scheme = strtolower((string) $parts['scheme']);
+    $host = strtolower((string) $parts['host']);
+    if (config('app_env') === 'production' && $scheme !== 'https') {
+        throw new RuntimeException('WEBAUTHN_ORIGIN must use HTTPS in production.');
+    }
+    if ($scheme === 'http' && !in_array($rpId, ['localhost', '127.0.0.1', '[::1]'], true)) {
+        throw new RuntimeException('HTTP WebAuthn is allowed only for localhost.');
+    }
+    if ($host !== $rpId && !str_ends_with($host, '.' . $rpId)) {
+        throw new RuntimeException('WEBAUTHN_RP_ID does not match WEBAUTHN_ORIGIN.');
+    }
 }
 
 function webauthn_serializer(): SerializerInterface
@@ -53,8 +77,10 @@ final class EvotingCounterChecker implements CounterChecker
 
 function webauthn_factory(): CeremonyStepManagerFactory
 {
+    webauthn_assert_config();
     $factory = new CeremonyStepManagerFactory();
     $factory->setCounterChecker(new EvotingCounterChecker());
+    $factory->setAllowedOrigins([webauthn_origin()]);
     if (is_local_http()) {
         // Allow http://localhost for local development only. Production requires HTTPS.
         $factory->setSecuredRelyingPartyId([webauthn_rp_id()]);

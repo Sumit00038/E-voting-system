@@ -65,6 +65,16 @@ if (password_needs_rehash((string) $user['password'], PASSWORD_DEFAULT)) {
 }
 
 clear_login_failures($mobile, $ip);
+
+if (is_admin_role((int) $user['role'])) {
+    if (!mfa_is_enrolled((int) $user['id'])) {
+        flash_set('error', 'Admin accounts need second-factor setup. Ask the server administrator to run bin/admin_mfa.php init.');
+        redirect_to('../index.php');
+    }
+    admin_mfa_pending_set($user);
+    redirect_to('../admin_mfa.php');
+}
+
 login_user($user);
 
 if ((int) $user['role'] === 2) {

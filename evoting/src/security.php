@@ -26,13 +26,19 @@ function client_ip(): string
     return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '0.0.0.0';
 }
 
+/** Group admins (role 2) and system admins (role 3 and above) need a second factor. */
+function is_admin_role(int $role): bool
+{
+    return $role >= 2;
+}
+
 // ─── Session ───────────────────────────────────
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
-    $secure = request_is_https();
+    $secure = request_is_https() || str_starts_with((string) config('app_url'), 'https://');
     session_name('EVOTING_SESSION');
     session_set_cookie_params([
         'lifetime' => 0,
@@ -43,6 +49,9 @@ function start_session(): void
     ]);
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
+    ini_set('session.cookie_httponly', '1');
+    ini_set('session.cookie_secure', $secure ? '1' : '0');
+    ini_set('session.cookie_samesite', 'Lax');
     ini_set('session.gc_maxlifetime', (string) max((int) config('session_idle'), 1440));
     session_start();
 
@@ -84,7 +93,7 @@ function destroy_session(): void
     }
 }
 
-function login_user(array $user): void
+function login_user(array $user, bool $mfaVerified = false): void
 {
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
@@ -93,8 +102,56 @@ function login_user(array $user): void
     $_SESSION['auth_version'] = (int) $user['auth_version'];
     $_SESSION['login_time'] = time();
     $_SESSION['last_activity'] = time();
+    $_SESSION['mfa_verified'] = !is_admin_role((int) $user['role']) || $mfaVerified;
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-    unset($_SESSION['webauthn_creation_options'], $_SESSION['webauthn_request_options']);
+    unset(
+        $_SESSION['webauthn_creation_options'],
+        $_SESSION['webauthn_request_options'],
+        $_SESSION['mfa_pending']
+    );
+}
+
+function admin_mfa_pending_set(array $user): void
+{
+    session_regenerate_id(true);
+    unset(
+        $_SESSION['user_id'],
+        $_SESSION['user_role'],
+        $_SESSION['user_name'],
+        $_SESSION['auth_version'],
+        $_SESSION['login_time'],
+        $_SESSION['last_activity'],
+        $_SESSION['mfa_verified'],
+        $_SESSION['webauthn_creation_options'],
+        $_SESSION['webauthn_request_options']
+    );
+    $_SESSION['mfa_pending'] = [
+        'user_id' => (int) $user['id'],
+        'role' => (int) $user['role'],
+        'auth_version' => (int) $user['auth_version'],
+        'name' => (string) $user['name'],
+        'started' => time(),
+    ];
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+/** @return array<string, mixed>|null */
+function admin_mfa_pending_get(): ?array
+{
+    $pending = $_SESSION['mfa_pending'] ?? null;
+    if (!is_array($pending) || empty($pending['user_id'])) {
+        return null;
+    }
+    if ((time() - (int) ($pending['started'] ?? 0)) > 300) {
+        unset($_SESSION['mfa_pending']);
+        return null;
+    }
+    return $pending;
+}
+
+function admin_mfa_pending_clear(): void
+{
+    unset($_SESSION['mfa_pending']);
 }
 
 function logout_current_user(): void
@@ -216,13 +273,22 @@ function require_login(?int $role = null, bool $json = false, string $loginUrl =
         flash_set('error', $user ? 'You do not have access to that page.' : 'Please sign in to continue.');
         redirect_to($loginUrl);
     }
+    if (is_admin_role((int) $user['role']) && ($_SESSION['mfa_verified'] ?? false) !== true) {
+        if ($json) {
+            json_error('Second factor required.', 403);
+        }
+        flash_set('error', 'Complete second-factor sign-in to continue.');
+        redirect_to('../index.php');
+    }
     return $user;
 }
 
 /** True when the app runs on localhost over HTTP (development only). */
 function is_local_http(): bool
 {
-    return !request_is_https() && in_array(webauthn_rp_id(), ['localhost', '127.0.0.1', '[::1]'], true);
+    $origin = (string) config('webauthn_origin');
+    return str_starts_with($origin, 'http://')
+        && in_array(webauthn_rp_id(), ['localhost', '127.0.0.1', '[::1]'], true);
 }
 
 // ─── Rate limiting ─────────────────────────────
