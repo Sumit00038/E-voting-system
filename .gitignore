@@ -29,3 +29,10 @@
 /tests/runtime/
 /tests/test-results/
 /tests/playwright-report/
+
+# anchor tools and local exports
+/anchor/node_modules/
+/anchor/artifacts/
+/anchor/cache/
+/anchor/.env
+election-*.json

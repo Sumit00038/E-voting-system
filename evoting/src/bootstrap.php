@@ -18,6 +18,8 @@ require_once APP_ROOT . '/src/upload.php';
 require_once APP_ROOT . '/src/mailer.php';
 require_once APP_ROOT . '/src/webauthn.php';
 require_once APP_ROOT . '/src/mfa.php';
+require_once APP_ROOT . '/src/merkle.php';
+require_once APP_ROOT . '/src/anchor.php';
 
 function config(?string $key = null): mixed
 {

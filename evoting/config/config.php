@@ -74,4 +74,11 @@ return [
     'mail_from' => (string) $get('MAIL_FROM', 'no-reply@localhost'),
 
     'max_upload_bytes' => max(1024, (int) $get('MAX_UPLOAD_BYTES', 2 * 1024 * 1024)),
+
+    // Read-only Sepolia anchor settings. Never put a wallet private key here.
+    'anchor_rpc_url' => trim((string) $get('ANCHOR_RPC_URL', '')),
+    'anchor_contract_address' => strtolower(trim((string) $get('ANCHOR_CONTRACT_ADDRESS', ''))),
+    'anchor_chain_id' => (int) $get('ANCHOR_CHAIN_ID', 11155111),
+    'anchor_deploy_block' => max(0, (int) $get('ANCHOR_DEPLOY_BLOCK', 0)),
+    'anchor_explorer_url' => rtrim((string) $get('ANCHOR_EXPLORER_URL', 'https://sepolia.etherscan.io'), '/'),
 ];
