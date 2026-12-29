@@ -142,7 +142,7 @@ INSERT INTO `elections` (`title`, `description`, `start_time`, `end_time`, `stat
 VALUES (
   'Student Council Election 2025',
   'Annual election for student council representatives.',
-  NOW(),
+  DATE_SUB(NOW(), INTERVAL 30 DAY),
   DATE_ADD(NOW(), INTERVAL 7 DAY),
   1
 );
